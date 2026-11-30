@@ -1,29 +1,59 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
+import Switch from "@mui/material/Switch";
+import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
+import AddIcon from "@mui/icons-material/Add";
+import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
 import AppAPI, { resolveAssetUrl } from "../API";
 import { setAdminError, setAdminLoading, setAdminResource } from "../State/slices/adminSlice";
+import { AdminCard, AdminEmpty, AdminPage, AdminPageHeader } from "../Components/Admin/adminUi";
+import { adminColors } from "../Components/Admin/adminTheme";
+import { usePageRefresh } from "../Components/PageRefreshContext";
 
 /* ---------- design tokens (from the screenshots) ---------- */
-const BRAND = "#8b0000";
-const INK = "#0f172a";
-const MUTED = "#94a3b8";
-const LABEL = "#8b95a7";
-const BORDER = "#e2e8f0";
-const PAGE_BG = "#f8fafc";
+const BRAND = adminColors.maroon;
+const INK = adminColors.ink;
+const MUTED = adminColors.muted;
+const LABEL = adminColors.muted;
+const BORDER = adminColors.border;
 const FONT = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-const emptyProduct = {
-  category_id: "", name: "", price: "", original_price: "", stock: "",
-  description: "", image_url: "", material: "", color: "", saree_length: "", blouse_piece: "",
+const cardLabelSx = {
+  color: MUTED,
+  fontFamily: FONT,
+  fontSize: 12,
+  fontWeight: 600,
+  letterSpacing: "0.16em",
+  textTransform: "uppercase",
 };
 
-// Values the backend used to receive when the old form pre-filled these fields
-const submitDefaults = { stock: "0", material: "Silk", saree_length: "5.5 m", blouse_piece: "Attached" };
+const emptyProduct = {
+  category_id: "", name: "", price: "", original_price: "", stock: "1",
+  description: "", image_url: "", images: [], material: "", fabric: "", weave: "", occasion: "",
+  color: "", saree_length: "", blouse_piece: "", care_instructions: "", weight_grams: "",
+  is_featured: false, is_new_arrival: false, status: "active",
+};
+
+const productToForm = (product) => ({
+  ...emptyProduct,
+  ...product,
+  images: Array.isArray(product.images) ? product.images : product.image_url ? [product.image_url] : [],
+  category_id: String(product.category_id),
+  price: String(product.price),
+  original_price: String(product.compare_at_price ?? product.original_price ?? ""),
+  stock: String(product.stock_quantity ?? product.stock ?? 0),
+  material: product.material || product.fabric || "",
+  fabric: product.fabric || product.material || "",
+  is_featured: Boolean(product.is_featured),
+  is_new_arrival: Boolean(product.is_new_arrival),
+  status: product.status || (product.is_active ? "active" : "archived"),
+});
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
@@ -47,7 +77,7 @@ const inputSx = {
   color: INK,
   bgcolor: "#fff",
   border: `1px solid ${BORDER}`,
-  borderRadius: "12px",
+  borderRadius: 0,
   px: "16px",
   height: 48,
   outline: "none",
@@ -61,8 +91,8 @@ function Field({ label, required, children, full }) {
       <Typography
         component="label"
         sx={{
-          display: "block", mb: "8px", fontFamily: FONT, fontSize: 13, fontWeight: 600,
-          letterSpacing: "0.06em", textTransform: "uppercase", color: LABEL,
+          display: "block", mb: "10px", fontFamily: FONT, fontSize: 17, fontWeight: 500,
+          color: LABEL,
         }}
       >
         {label}{required ? " *" : ""}
@@ -72,207 +102,131 @@ function Field({ label, required, children, full }) {
   );
 }
 
-const cardButtonSx = (color, border) => ({
-  flex: 1,
-  height: 42,
-  fontFamily: FONT,
-  fontSize: 13.5,
-  fontWeight: 700,
-  letterSpacing: "0.06em",
-  textTransform: "uppercase",
-  color,
-  bgcolor: "#fff",
-  border: `1px solid ${border}`,
-  borderRadius: "12px",
-  cursor: "pointer",
-  transition: "background-color .15s",
-  "&:hover": { bgcolor: "#f8fafc" },
-});
-
-function ProductCard({ product, categoryName, onEdit, onDelete }) {
-  const stock = Number(product.stock || 0);
-  const hasDiscount = Number(product.original_price) > Number(product.price);
-  const sub = [product.sku, product.material].filter(Boolean).join(" · ");
-
-  return (
-    <Box sx={{ bgcolor: "#fff", border: `1px solid ${BORDER}`, borderRadius: "16px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-      <Box sx={{ position: "relative", width: "100%", aspectRatio: "4 / 5", overflow: "hidden", bgcolor: "#f1f5f9" }}>
-        {product.image_url && (
-          <Box
-            component="img"
-            src={resolveAssetUrl(product.image_url)}
-            alt={product.name}
-            loading="lazy"
-            sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-          />
-        )}
-        {categoryName && (
-          <Box
-            sx={{
-              position: "absolute", top: 12, right: 12, px: "12px", py: "4px", borderRadius: "999px",
-              bgcolor: "rgba(255,255,255,0.92)", fontFamily: FONT, fontSize: 12, fontWeight: 700,
-              letterSpacing: "0.06em", textTransform: "uppercase", color: "#475569",
-            }}
-          >
-            {categoryName}
-          </Box>
-        )}
-      </Box>
-
-      <Box sx={{ p: "20px", display: "flex", flexDirection: "column", flex: 1 }}>
-        <Typography sx={{ fontFamily: FONT, fontSize: 17, fontWeight: 600, color: INK, lineHeight: 1.35 }}>
-          {product.name}
-        </Typography>
-        <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED, mt: "4px" }}>{sub}</Typography>
-
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", mt: "16px", mb: "16px" }}>
-          <Box>
-            <Typography sx={{ fontFamily: FONT, fontSize: 24, fontWeight: 700, color: BRAND, lineHeight: 1.2 }}>
-              {inr(product.price)}
-            </Typography>
-            {hasDiscount && (
-              <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED, textDecoration: "line-through" }}>
-                {inr(product.original_price)}
-              </Typography>
-            )}
-          </Box>
-          <Box sx={{ textAlign: "right" }}>
-            <Typography sx={{ fontFamily: FONT, fontSize: 14, color: MUTED }}>Stock</Typography>
-            <Typography sx={{ fontFamily: FONT, fontSize: 20, fontWeight: 700, color: stock <= 0 ? "#dc2626" : INK, lineHeight: 1.2 }}>
-              {stock}
-            </Typography>
-          </Box>
-        </Box>
-
-        <Box sx={{ display: "flex", gap: "10px", mt: "auto" }}>
-          <Box component="button" type="button" onClick={() => onEdit(product)} sx={cardButtonSx("#2563eb", "#bfdbfe")}>Edit</Box>
-          <Box component="button" type="button" onClick={() => onDelete(product.id)} sx={cardButtonSx("#ef4444", "#fecaca")}>Delete</Box>
-        </Box>
-      </Box>
-    </Box>
-  );
-}
-
 /* ---------- page ---------- */
 export default function AdminProducts() {
+  const refreshVersion = usePageRefresh();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { id: routeProductId } = useParams();
   const dispatch = useDispatch();
   const { products, categories, loading, error } = useSelector((state) => state.admin);
   const [form, setForm] = useState(emptyProduct);
+  const [formEdited, setFormEdited] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const fileRef = useRef(null);
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [selectedImageName, setSelectedImageName] = useState("");
-  const [previewImageUrl, setPreviewImageUrl] = useState("");
+  const [selectedImages, setSelectedImages] = useState([]);
+  const [previewImageUrls, setPreviewImageUrls] = useState([]);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const isFormRoute = /\/products\/(new|add|[^/]+\/edit)$/.test(location.pathname);
+  const routeProduct = routeProductId
+    ? products.find((product) => String(product.id) === String(routeProductId))
+    : null;
+  const currentForm = routeProductId && !editingId && !formEdited && routeProduct
+    ? productToForm(routeProduct)
+    : form;
+  const effectiveEditingId = editingId || routeProductId;
 
   useEffect(() => {
     fetchAdminResource(dispatch, "products", "adminProducts", "products");
     fetchAdminResource(dispatch, "categories", "adminCategories", "categories");
-  }, [dispatch]);
+  }, [dispatch, refreshVersion]);
 
   const categoryName = (id) => categories.find((c) => String(c.id) === String(id))?.name || "";
-  const outOfStock = products.filter((p) => Number(p.stock) <= 0).length;
-
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) =>
-      [p.name, p.sku, p.material, categoryName(p.category_id)].some((v) => String(v || "").toLowerCase().includes(q))
-    );
+    return products.filter((product) => {
+    const status = product.status || (product.is_active ? "active" : "archived");
+    const stock = Number(product.stock_quantity ?? product.stock ?? 0);
+    if (statusFilter === "sold_out" && stock > 0) return false;
+    if (statusFilter && statusFilter !== "sold_out" && status !== statusFilter) return false;
+      return !q || [product.name, product.sku, product.material, categoryName(product.category_id)]
+        .some((value) => String(value || "").toLowerCase().includes(q));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, categories, query]);
+  }, [products, categories, query, statusFilter]);
 
-  const setField = (field) => (event) => setForm({ ...form, [field]: event.target.value });
+  const setField = (field) => (event) => {
+    setForm({ ...currentForm, [field]: event.target.value });
+    setFormEdited(true);
+  };
+  const setFormField = (field, value) => {
+    setForm({ ...currentForm, [field]: value });
+    setFormEdited(true);
+  };
+  const removeImage = (index) => {
+    const savedImages = currentForm.images || [];
+    if (index < savedImages.length) {
+      const images = savedImages.filter((_, imageIndex) => imageIndex !== index);
+      setForm({ ...currentForm, images, image_url: images[0] || "" });
+      setFormEdited(true);
+      return;
+    }
+    const localIndex = index - savedImages.length;
+    const previewUrl = previewImageUrls[localIndex];
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedImages((files) => files.filter((_, fileIndex) => fileIndex !== localIndex));
+    setPreviewImageUrls((urls) => urls.filter((_, urlIndex) => urlIndex !== localIndex));
+  };
 
-  const openAdd = () => {
+  const openAdd = useCallback(() => {
     setEditingId(null);
     setForm(emptyProduct);
-    setSelectedImage(null);
-    setSelectedImageName("");
+    setFormEdited(false);
+    setSelectedImages([]);
+    setPreviewImageUrls([]);
     setUploadingImage(false);
     setNotice("");
-    setOpen(true);
-  };
+    navigate("/admin/products/new");
+  }, [navigate]);
 
   const closeModal = () => {
-    if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
-    setOpen(false);
+    previewImageUrls.forEach((url) => URL.revokeObjectURL(url));
     setEditingId(null);
     setForm(emptyProduct);
-    setSelectedImage(null);
-    setSelectedImageName("");
-    setPreviewImageUrl("");
+    setFormEdited(false);
+    setSelectedImages([]);
+    setPreviewImageUrls([]);
     setUploadingImage(false);
+    if (isFormRoute) navigate("/admin/products");
   };
 
-  const edit = (product) => {
+  const edit = useCallback((product) => {
     setEditingId(product.id);
-    setSelectedImage(null);
-    setSelectedImageName("");
+    setSelectedImages([]);
+    setPreviewImageUrls([]);
     setUploadingImage(false);
     setNotice("");
-    const editableProduct = Object.fromEntries(
-      Object.entries(product).filter(([field]) => field !== "slug" && field !== "sku")
-    );
-    setForm({
-      ...emptyProduct,
-      ...editableProduct,
-      category_id: String(product.category_id),
-      price: String(product.price),
-      original_price: String(product.original_price || ""),
-      stock: String(product.stock),
-    });
-    setOpen(true);
-  };
+    setForm(productToForm(product));
+    setFormEdited(false);
+    navigate(`/admin/products/${product.id}/edit`);
+  }, [navigate]);
 
   const onPickImage = (event) => {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (!file) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-      setSelectedImage(null);
-      setSelectedImageName("");
-      if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
-      setPreviewImageUrl("");
-      return setNotice("Please choose a JPG, PNG or WEBP image.");
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setSelectedImage(null);
-      setSelectedImageName("");
-      if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
-      setPreviewImageUrl("");
-      return setNotice("Image must be 5MB or smaller.");
-    }
+    if (!files.length) return;
+    if (currentForm.images.length + selectedImages.length + files.length > 6) return setNotice("A product can have up to 6 images.");
+    if (files.some((file) => !/^image\/(jpeg|png|webp)$/.test(file.type))) return setNotice("Please choose JPG, PNG or WEBP images.");
+    if (files.some((file) => file.size > MAX_IMAGE_BYTES)) return setNotice("Each image must be 5MB or smaller.");
     setNotice("");
-    setSelectedImage(file);
-    setSelectedImageName(file.name);
-    if (previewImageUrl) URL.revokeObjectURL(previewImageUrl);
-    const nextPreview = URL.createObjectURL(file);
-    setPreviewImageUrl(nextPreview);
-    setForm((f) => ({ ...f, image_url: nextPreview }));
+    setSelectedImages((current) => [...current, ...files]);
+    setPreviewImageUrls((current) => [...current, ...files.map((file) => URL.createObjectURL(file))]);
   };
 
   const submit = (event) => {
     event.preventDefault();
     setNotice("");
     setUploadingImage(true);
-    const fields = { ...form };
-    Object.entries(submitDefaults).forEach(([key, fallback]) => {
-      if (!String(fields[key] ?? "").trim()) fields[key] = fallback;
-    });
+    const fields = { ...currentForm };
     if (!String(fields.original_price ?? "").trim()) fields.original_price = fields.price;
     if (Number(fields.original_price) < Number(fields.price)) {
       setUploadingImage(false);
       setNotice("Original price must be the same as or higher than the product price.");
-      return;
-    }
-
-    if (selectedImage && !(selectedImage instanceof File)) {
-      setUploadingImage(false);
-      setNotice("A valid product image file is required.");
       return;
     }
 
@@ -281,38 +235,44 @@ export default function AdminProducts() {
       name: String(fields.name || "").trim(),
       price: fields.price,
       original_price: fields.original_price,
+      compare_at_price: fields.original_price,
       stock: fields.stock,
+      stock_quantity: fields.stock,
       description: fields.description || "",
-      image_url: fields.image_url || "",
+      image_url: fields.images?.[0] || fields.image_url || "",
+      images: fields.images || [],
       material: fields.material || "",
+      fabric: fields.fabric || fields.material || "",
+      weave: fields.weave || "",
+      occasion: fields.occasion || "",
       color: fields.color || "",
       saree_length: fields.saree_length || "",
       blouse_piece: fields.blouse_piece || "",
+      care_instructions: fields.care_instructions || "",
+      weight_grams: fields.weight_grams || "",
+      is_featured: fields.is_featured,
+      is_new_arrival: fields.is_new_arrival,
+      status: fields.status,
     };
     try {
       let payload = productData;
-      if (selectedImage) {
-        if (!(selectedImage instanceof File)) {
-          throw new Error("A valid image file is required.");
-        }
+      if (selectedImages.length) {
         payload = new FormData();
-        Object.entries(productData).forEach(([key, value]) => {
-          if (key !== "image_url") payload.append(key, String(value ?? ""));
-        });
-        payload.append("image", selectedImage);
-        if (editingId) payload.append("id", String(editingId));
-        if (!payload.has("image")) {
-          throw new Error("The image file was not attached to the upload request.");
-        }
+        Object.entries(productData).forEach(([key, value]) => payload.append(
+          key,
+          typeof value === "object" ? JSON.stringify(value) : String(value ?? "")
+        ));
+        selectedImages.forEach((image) => payload.append("images", image));
+        if (effectiveEditingId) payload.append("id", String(effectiveEditingId));
       }
-      const request = editingId
-        ? AppAPI.updateProduct.put(undefined, payload instanceof FormData ? payload : { id: editingId, ...payload })
+      const request = effectiveEditingId
+        ? AppAPI.updateProduct.put(undefined, payload instanceof FormData ? payload : { id: effectiveEditingId, ...payload })
         : AppAPI.insertProduct.post(undefined, payload);
       request
         .then((result) => {
           const savedProduct = result.data?.product;
           if (savedProduct) {
-            const nextProducts = editingId
+            const nextProducts = effectiveEditingId
               ? products.map((product) => String(product.id) === String(savedProduct.id) ? savedProduct : product)
               : [savedProduct, ...products];
             dispatch(setAdminResource({ resource: "products", items: nextProducts }));
@@ -320,7 +280,7 @@ export default function AdminProducts() {
             fetchAdminResource(dispatch, "products", "adminProducts", "products");
           }
           closeModal();
-          setNotice("Product saved.");
+          setNotice(effectiveEditingId ? "Saree updated" : "Saree added");
         })
         .catch((e) => setNotice(e.message))
         .finally(() => setUploadingImage(false));
@@ -330,101 +290,132 @@ export default function AdminProducts() {
     }
   };
 
-  const remove = (id) => {
-    if (!window.confirm("Delete this product?")) return;
+  const remove = () => {
+    if (!deleteTarget) return;
     try {
-      AppAPI.deleteProduct.delete({ id })
-        .then(() => fetchAdminResource(dispatch, "products", "adminProducts", "products"))
+      AppAPI.deleteProduct.delete({ id: deleteTarget.id })
+        .then(() => {
+          setDeleteTarget(null);
+          fetchAdminResource(dispatch, "products", "adminProducts", "products");
+        })
         .catch((e) => setNotice(e.message));
     } catch (err) {
       setNotice(err.message);
     }
   };
 
-  const alertBox = (error || notice) && (
-    <Alert severity={notice === "Product saved." ? "success" : "error"} sx={{ mb: 2 }}>{notice || error}</Alert>
+  const savedNotice = notice === "Saree added" || notice === "Saree updated";
+  const alertBox = (error || (notice && !savedNotice)) && (
+    <Alert severity="error" sx={{ mt: 3, border: `1px solid ${BORDER}`, bgcolor: "#fff", color: adminColors.error }}>{notice && !savedNotice ? notice : error}</Alert>
   );
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, bgcolor: PAGE_BG, minHeight: "calc(100vh - 64px)", fontFamily: FONT }}>
-      {/* header */}
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 2, flexWrap: "wrap", mb: "28px" }}>
-        <Box>
-          <Typography component="h1" sx={{ fontFamily: FONT, fontSize: { xs: 28, md: 34 }, fontWeight: 700, color: INK, lineHeight: 1.15 }}>
-            Products
-          </Typography>
-          <Typography sx={{ fontFamily: FONT, fontSize: 15, color: MUTED, mt: "6px" }}>
-            {products.length} products total · {outOfStock} out of stock
-          </Typography>
-        </Box>
-        <Box sx={{ display: "flex", gap: "12px", alignItems: "center" }}>
-          <Box
-            component="input"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products..."
-            aria-label="Search products"
-            sx={{ ...inputSx, width: { xs: 200, sm: 275 }, height: 48, fontSize: 16 }}
-          />
-          <Box
-            component="button"
-            type="button"
-            onClick={openAdd}
-            aria-label="Add product"
-            sx={{
-              width: 50, height: 50, border: 0, borderRadius: "12px", bgcolor: BRAND, color: "#fff",
-              fontSize: 26, fontWeight: 700, lineHeight: 1, cursor: "pointer",
-              boxShadow: "0 6px 14px rgba(139,0,0,0.25)", "&:hover": { bgcolor: "#6f0000" },
-            }}
-          >
-            +
-          </Box>
-        </Box>
-      </Box>
-
-      {!open && alertBox}
-
-      {/* product grid */}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" }, gap: "20px", alignItems: "stretch" }}>
-        {visible.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            categoryName={product.category_name || categoryName(product.category_id)}
-            onEdit={edit}
-            onDelete={remove}
-          />
-        ))}
-      </Box>
-      {!visible.length && !loading && (
-        <Typography sx={{ fontFamily: FONT, color: MUTED, textAlign: "center", py: 8 }}>
-          {products.length ? "No products match your search." : "No products yet. Use the + button to add one."}
-        </Typography>
+    <AdminPage>
+      <AdminPageHeader
+        eyebrow="Catalogue"
+        title={isFormRoute ? (editingId ? "Edit saree" : "Add a saree") : "Sarees"}
+        action={!isFormRoute && (
+          <Button onClick={openAdd} startIcon={<AddIcon />} variant="contained" sx={{ height: 45, px: "22px", fontSize: 17, fontWeight: 500, "& .MuiButton-startIcon": { mr: "22px" } }}>
+            Add saree
+          </Button>
+        )}
+      />
+      {alertBox}
+      {routeProductId && !loading && products.length > 0 && !routeProduct && (
+        <Alert severity="error" sx={{ mt: 3, border: `1px solid ${BORDER}`, bgcolor: "#fff", color: adminColors.error }}>Product not found.</Alert>
       )}
 
-      {/* add / edit modal */}
-      <Dialog
-        open={open}
-        onClose={closeModal}
-        fullWidth
-        maxWidth={false}
-        slotProps={{
-          paper: {
-            sx: {
-              width: "100%", maxWidth: 850, m: { xs: 1.5, sm: 4 }, borderRadius: "16px",
-              maxHeight: "calc(100% - 48px)", display: "flex", flexDirection: "column", overflow: "hidden",
-            },
-          },
-        }}
-      >
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", p: "28px 32px 20px", bgcolor: PAGE_BG, borderBottom: `1px solid ${BORDER}` }}>
+      {!isFormRoute && (
+        <>
+          <Box component="form" onSubmit={(event) => { event.preventDefault(); setQuery(searchInput); }} sx={{ mt: "30px", display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <Box
+              component="input"
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              onKeyDown={(event) => event.key === "Enter" && setQuery(searchInput)}
+              placeholder="Search name, SKU or collection"
+              aria-label="Search name, SKU or collection"
+              sx={{ ...inputSx, width: { xs: "100%", sm: 320 }, height: 50, bgcolor: "transparent" }}
+            />
+            <Button type="submit" variant="outlined" sx={{ width: { xs: "100%", sm: 100 }, height: 50, color: INK, borderColor: BORDER, fontSize: 17 }}>
+              Search
+            </Button>
+            <Box component="select" aria-label="Filter products by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} sx={{ ...inputSx, width: { xs: "100%", sm: 200 }, height: 50, bgcolor: "transparent", cursor: "pointer" }}>
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="draft">Draft</option>
+              <option value="sold_out">Sold out</option>
+            </Box>
+          </Box>
+
+          <AdminCard sx={{ mt: "30px", overflow: "hidden" }}>
+            {loading && !products.length ? (
+              <Box sx={{ px: "25px", py: "18px" }}>
+                {[0, 1, 2, 3, 4].map((row) => <Box key={row} sx={{ height: 91, display: "flex", alignItems: "center", gap: 2, borderBottom: `1px solid ${BORDER}` }}>
+                  <Box sx={{ width: 45, height: 60, bgcolor: "#F1EAE0" }} />
+                  <Box sx={{ flex: 1 }}><Box sx={{ height: 16, width: "45%", bgcolor: "#F1EAE0" }} /><Box sx={{ mt: 1, height: 12, width: "24%", bgcolor: "#F1EAE0" }} /></Box>
+                </Box>)}
+              </Box>
+            ) : visible.length ? (
+              <Box sx={{ overflowX: "auto" }}>
+                <Box component="table" sx={{ width: "100%", minWidth: 900, borderCollapse: "collapse" }}>
+                  <Box component="thead">
+                    <Box component="tr">
+                      {["Saree", "Collection", "Price", "Stock", "Status", "Actions"].map((heading) => <Box key={heading} component="th" sx={{ height: 56, px: "25px", borderBottom: `1px solid ${BORDER}`, textAlign: heading === "Actions" ? "right" : "left", color: MUTED, fontSize: 12, fontWeight: 500, letterSpacing: "0.2em", textTransform: "uppercase" }}>{heading}</Box>)}
+                    </Box>
+                  </Box>
+                  <tbody>
+                    {visible.map((product) => {
+                      const stock = Number(product.stock_quantity ?? product.stock ?? 0);
+                      const status = product.status || (product.is_active ? "active" : "draft");
+                      const image = (Array.isArray(product.images) ? product.images[0] : null) || product.image_url;
+                      return (
+                        <Box component="tr" key={product.id} sx={{ "&:last-child td": { borderBottom: 0 } }}>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}` }}>
+                            <Box sx={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 260 }}>
+                              <Box component="img" src={image ? resolveAssetUrl(image) : undefined} alt="" sx={{ width: 45, height: 60, flexShrink: 0, objectFit: "cover", bgcolor: "#F1EAE0" }} />
+                              <Box>
+                                <Box component="button" type="button" onClick={() => edit(product)} sx={{ p: 0, border: 0, bgcolor: "transparent", color: INK, fontFamily: FONT, fontSize: 17, fontWeight: 500, textAlign: "left", cursor: "pointer", "&:hover": { color: BRAND } }}>
+                                  {product.name}
+                                </Box>
+                                <Typography sx={{ mt: "4px", color: MUTED, fontSize: 14 }}>{product.sku || "SKU not assigned"}</Typography>
+                              </Box>
+                            </Box>
+                          </Box>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}`, color: MUTED, fontSize: 17 }}>{product.category_name || categoryName(product.category_id) || "—"}</Box>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}`, color: INK, fontSize: 17, whiteSpace: "nowrap" }}>{inr(product.price)}</Box>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}`, color: stock <= 0 ? adminColors.error : INK, fontSize: stock <= 0 ? 14 : 17, letterSpacing: stock <= 0 ? "0.15em" : 0, textTransform: stock <= 0 ? "uppercase" : "none", whiteSpace: "nowrap" }}>{stock <= 0 ? "Sold out" : stock}</Box>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}`, color: MUTED, fontSize: 12, letterSpacing: "0.15em", textTransform: "uppercase", whiteSpace: "nowrap" }}>{status}</Box>
+                          <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${BORDER}`, textAlign: "right", whiteSpace: "nowrap" }}>
+                            <Box sx={{ display: "inline-flex", alignItems: "center", gap: "16px" }}>
+                              <Box component="button" type="button" onClick={() => edit(product)} sx={{ p: 0, border: 0, bgcolor: "transparent", color: INK, fontFamily: FONT, fontSize: 13, fontWeight: 500, letterSpacing: "0.15em", textTransform: "uppercase", cursor: "pointer" }}>Edit</Box>
+                              <Box component="button" type="button" onClick={() => setDeleteTarget(product)} aria-label={`Delete ${product.name}`} sx={{ p: 0, border: 0, bgcolor: "transparent", color: MUTED, fontFamily: FONT, fontSize: 14, letterSpacing: "0.1em", cursor: "pointer", "&:hover": { color: adminColors.error } }}>Delete</Box>
+                            </Box>
+                          </Box>
+                        </Box>
+                      );
+                    })}
+                  </tbody>
+                </Box>
+              </Box>
+            ) : (
+              <AdminEmpty>No sarees found.</AdminEmpty>
+            )}
+          </AdminCard>
+        </>
+      )}
+
+      {isFormRoute && routeProductId && !routeProduct && (
+        <AdminCard sx={{ mt: "40px", maxWidth: 1200 }}>
+          <AdminEmpty>{loading ? "Loading saree…" : "Saree not found."}</AdminEmpty>
+        </AdminCard>
+      )}
+      {isFormRoute && (!routeProductId || routeProduct) && <AdminCard sx={{ mt: "40px", maxWidth: 1200, p: 0, overflow: "hidden" }}>
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", p: "28px 30px 20px", bgcolor: "#fff", borderBottom: `1px solid ${BORDER}` }}>
           <Box>
-            <Typography component="h2" sx={{ fontFamily: FONT, fontSize: 22, fontWeight: 700, color: INK }}>
-              {editingId ? "Edit Product" : "Add New Product"}
-            </Typography>
-            <Typography sx={{ fontFamily: FONT, fontSize: 14.5, color: MUTED, mt: "4px" }}>
-              {editingId ? "Update the details below" : "Fill in the details below"}
+            <Typography component="h2" sx={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: 30, fontWeight: 500, color: INK }}>
+              {effectiveEditingId ? "Edit saree" : "Add a saree"}
             </Typography>
           </Box>
           <Box
@@ -432,144 +423,163 @@ export default function AdminProducts() {
             type="button"
             onClick={closeModal}
             aria-label="Close"
-            sx={{ width: 40, height: 40, bgcolor: "#fff", border: `1px solid ${BORDER}`, borderRadius: "10px", color: "#64748b", fontSize: 20, cursor: "pointer" }}
+            sx={{ width: 36, height: 36, bgcolor: "transparent", border: 0, color: MUTED, fontSize: 24, cursor: "pointer" }}
           >
             ×
           </Box>
         </Box>
 
-        <Box component="form" onSubmit={submit} sx={{ p: "24px 32px 32px", overflowY: "auto", display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: "22px 20px" }}>
-          {open && notice && notice !== "Product saved." && (
-            <Alert severity="error" sx={{ gridColumn: "1 / -1" }}>{notice}</Alert>
-          )}
-
-          <Field label="Product image" full>
-            <Box
-              role="button"
-              tabIndex={0}
-              onClick={() => fileRef.current?.click()}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileRef.current?.click()}
-              sx={{
-                border: "2px dashed #dbe2ea", borderRadius: "14px", bgcolor: "#fff", cursor: "pointer",
-                minHeight: 156, display: "grid", placeItems: "center", overflow: "hidden", textAlign: "center",
-                "&:hover": { borderColor: BRAND },
-              }}
-            >
-              {form.image_url ? (
-                <Box component="img" src={form.image_url.startsWith("blob:") ? form.image_url : resolveAssetUrl(form.image_url)} alt="Product preview" sx={{ maxHeight: 220, maxWidth: "100%", objectFit: "contain", display: "block" }} />
-              ) : (
-                <Box sx={{ py: 3 }}>
-                  <Box sx={{ fontSize: 32, lineHeight: 1 }}>📷</Box>
-                  <Typography sx={{ fontFamily: FONT, fontSize: 15.5, fontWeight: 600, color: INK, mt: "10px" }}>
-                    Click to upload product image
-                  </Typography>
-                  <Typography sx={{ fontFamily: FONT, fontSize: 13.5, color: MUTED, mt: "6px" }}>
-                    JPG, PNG, WEBP up to 5MB
-                  </Typography>
+        <Box component="form" onSubmit={submit} sx={{ p: { xs: "22px", sm: "30px" } }}>
+          {notice && !savedNotice && <Alert severity="error" sx={{ mb: "24px" }}>{notice}</Alert>}
+          {uploadingImage && <Alert severity="info" sx={{ mb: "24px" }}>Uploading image…</Alert>}
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.5fr 1fr" }, gap: { xs: "24px", md: "40px" }, alignItems: "start" }}>
+            <Box>
+              <AdminCard sx={{ p: { xs: "20px", sm: "30px" } }}>
+                <Typography sx={{ ...cardLabelSx, mb: "28px" }}>The saree</Typography>
+                <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: "25px" }}>
+                  <Field label="Name" required full>
+                    <Box component="input" required value={currentForm.name} onChange={setField("name")} placeholder="Kumkum Maroon Kanjivaram" sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Web address" full>
+                    <Box component="input" readOnly value={currentForm.slug || currentForm.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")} placeholder="Generated from the name" sx={{ ...inputSx, height: 55, color: MUTED }} />
+                  </Field>
+                  <Field label="SKU">
+                    <Box component="input" readOnly value={currentForm.sku || "Assigned when saved"} sx={{ ...inputSx, height: 55, color: MUTED }} />
+                  </Field>
+                  <Field label="Fabric">
+                    <Box component="input" value={currentForm.fabric || ""} onChange={setField("fabric")} placeholder="Pure Kanchipuram Silk" sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Weave">
+                    <Box component="input" value={currentForm.weave || ""} onChange={setField("weave")} placeholder="Korvai border, pure zari" sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Colour">
+                    <Box component="input" value={currentForm.color || ""} onChange={setField("color")} placeholder="Maroon" sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Collection" required>
+                    <Box component="select" required value={currentForm.category_id} onChange={setField("category_id")} sx={{ ...inputSx, height: 55, cursor: "pointer" }}>
+                      <option value="">Choose a collection</option>
+                      {categories.map((category) => <option key={category.id} value={String(category.id)}>{category.name}</option>)}
+                    </Box>
+                  </Field>
+                  <Field label="Occasion">
+                    <Box component="select" value={currentForm.occasion || ""} onChange={setField("occasion")} sx={{ ...inputSx, height: 55, cursor: "pointer" }}>
+                      <option value="">Any occasion</option>
+                      {["bridal", "festive", "gifting"].map((occasion) => <option key={occasion} value={occasion}>{occasion[0].toUpperCase() + occasion.slice(1)}</option>)}
+                    </Box>
+                  </Field>
+                  <Field label="Length">
+                    <Box component="input" value={currentForm.saree_length || ""} onChange={setField("saree_length")} placeholder="5.5 m + blouse piece" sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Weight (g)">
+                    <Box component="input" type="number" min="0" step="1" value={currentForm.weight_grams || ""} onChange={setField("weight_grams")} sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Description" full>
+                    <Box component="textarea" value={currentForm.description || ""} onChange={setField("description")} placeholder="Describe the weave, zari and drape." sx={{ ...inputSx, height: 190, py: "14px", resize: "vertical", display: "block" }} />
+                  </Field>
+                  <Field label="Care instructions" full>
+                    <Box component="textarea" value={currentForm.care_instructions || ""} onChange={setField("care_instructions")} placeholder="Dry clean only. Store folded in muslin, away from direct sunlight." sx={{ ...inputSx, height: 75, py: "14px", resize: "vertical", display: "block" }} />
+                  </Field>
                 </Box>
-              )}
-            </Box>
-            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mt: 1, flexWrap: "wrap" }}>
-              <Typography sx={{ fontFamily: FONT, fontSize: 13, color: MUTED }}>
-                {selectedImageName || (form.image_url ? "Current image selected" : "No image selected")}
-              </Typography>
-              <Box sx={{ display: "flex", gap: 1 }}>
-                <Box component="button" type="button" onClick={() => fileRef.current?.click()} sx={{ border: `1px solid ${BORDER}`, borderRadius: "8px", bgcolor: "#fff", px: 1.25, py: 0.75, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, color: BRAND, cursor: "pointer" }}>
-                  {selectedImage ? "Change image" : "Choose image"}
+              </AdminCard>
+
+              <AdminCard sx={{ mt: "30px", p: { xs: "20px", sm: "30px" } }}>
+                <Typography sx={{ ...cardLabelSx, mb: "12px" }}>Photographs</Typography>
+                <Typography sx={{ color: MUTED, fontSize: 14, lineHeight: 1.5 }}>
+                  Up to 6 images. The first one is used on the catalogue card. Images are stored publicly so the storefront can display them.
+                </Typography>
+                <Box sx={{ mt: "20px", display: "flex", flexWrap: "wrap", gap: "16px" }}>
+                  {[...currentForm.images.map((image) => resolveAssetUrl(image)), ...previewImageUrls].map((image, index) => (
+                    <Box key={`${image}-${index}`} sx={{ position: "relative", width: 168, height: 224, bgcolor: "#F1EAE0" }}>
+                      <Box component="img" src={image} alt={`Saree photograph ${index + 1}`} sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      {index === 0 && <Box sx={{ position: "absolute", left: 8, bottom: 8, px: "7px", py: "3px", bgcolor: "#fff", color: INK, fontSize: 10, letterSpacing: "0.12em" }}>COVER</Box>}
+                      <Box component="button" type="button" onClick={() => removeImage(index)} aria-label={`Remove photograph ${index + 1}`} sx={{ position: "absolute", right: 7, top: 7, width: 26, height: 26, border: 0, borderRadius: "50%", bgcolor: "#fff", color: INK, cursor: "pointer" }}>×</Box>
+                    </Box>
+                  ))}
+                  {currentForm.images.length + selectedImages.length < 6 && (
+                    <Box
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => fileRef.current?.click()}
+                      onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && fileRef.current?.click()}
+                      sx={{ width: 168, height: 224, border: "1px dashed #D8D2A8", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "12px", color: MUTED, cursor: "pointer", "&:hover": { borderColor: BRAND } }}
+                    >
+                      <AddPhotoAlternateOutlinedIcon sx={{ fontSize: 24 }} />
+                      <Typography sx={{ fontSize: 12, letterSpacing: "0.15em" }}>ADD PHOTO</Typography>
+                    </Box>
+                  )}
+                  <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onPickImage} />
                 </Box>
-                {form.image_url && (
-                  <Box
-                    component="button"
-                    type="button"
-                    onClick={() => {
-                      setSelectedImage(null);
-                      setSelectedImageName("");
-                      setForm((current) => ({ ...current, image_url: "" }));
-                    }}
-                    sx={{ border: `1px solid ${BORDER}`, borderRadius: "8px", bgcolor: "#fff", px: 1.25, py: 0.75, fontFamily: FONT, fontSize: 12.5, fontWeight: 700, color: "#ef4444", cursor: "pointer" }}
-                  >
-                    Remove image
-                  </Box>
-                )}
-              </Box>
+                <Typography sx={{ mt: "12px", color: MUTED, fontSize: 14 }}>
+                  {`${currentForm.images.length + selectedImages.length} of 6 images selected`}
+                </Typography>
+              </AdminCard>
             </Box>
-            {uploadingImage && (
-              <Alert severity="info" sx={{ mt: 1.5 }}>Uploading image...</Alert>
-            )}
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onPickImage} />
-          </Field>
 
-          <Field label="Product name" required full>
-            <Box component="input" required value={form.name} onChange={setField("name")} placeholder="e.g. Royal Kanchipuram Silk Saree" sx={inputSx} />
-          </Field>
-
-          <Field label="Category" required>
-            <Box component="select" required value={form.category_id} onChange={setField("category_id")} sx={{ ...inputSx, cursor: "pointer" }}>
-              <option value="">Select category</option>
-              {categories.map((c) => (
-                <option key={c.id} value={String(c.id)}>{c.name}</option>
-              ))}
-            </Box>
-          </Field>
-          <Field label="Color">
-            <Box component="input" value={form.color || ""} onChange={setField("color")} placeholder="e.g. Royal Blue" sx={inputSx} />
-          </Field>
-
-          <Field label="Price (₹)" required>
-            <Box component="input" required type="number" min="0" value={form.price} onChange={setField("price")} placeholder="25000" sx={inputSx} />
-          </Field>
-          <Field label="Original price (₹)">
-            <Box component="input" type="number" min="0" value={form.original_price} onChange={setField("original_price")} placeholder="28000" sx={inputSx} />
-          </Field>
-
-          <Field label="Stock">
-            <Box component="input" type="number" min="0" value={form.stock} onChange={setField("stock")} placeholder="10" sx={inputSx} />
-          </Field>
-          <Field label="Material">
-            <Box component="input" value={form.material || ""} onChange={setField("material")} placeholder="e.g. Pure Silk" sx={inputSx} />
-          </Field>
-
-          <Field label="Saree length">
-            <Box component="input" value={form.saree_length || ""} onChange={setField("saree_length")} placeholder="5.5 m" sx={inputSx} />
-          </Field>
-          <Field label="Blouse piece">
-            <Box component="input" value={form.blouse_piece || ""} onChange={setField("blouse_piece")} placeholder="Attached / Running" sx={inputSx} />
-          </Field>
-
-          <Field label="Description" full>
-            <Box
-              component="textarea"
-              value={form.description || ""}
-              onChange={setField("description")}
-              placeholder="Product description..."
-              sx={{ ...inputSx, height: 100, py: "14px", resize: "vertical", display: "block" }}
-            />
-          </Field>
-
-          <Box sx={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", gap: "12px", mt: "4px" }}>
-            <Box
-              component="button"
-              type="button"
-              onClick={closeModal}
-              sx={{ height: 50, px: "26px", fontFamily: FONT, fontSize: 15.5, fontWeight: 600, color: "#94a3b8", bgcolor: "#fff", border: `1px solid ${BORDER}`, borderRadius: "12px", cursor: "pointer" }}
-            >
-              Cancel
-            </Box>
-            <Box
-              component="button"
-              type="submit"
-              disabled={loading}
-              sx={{
-                height: 50, px: "34px", fontFamily: FONT, fontSize: 15.5, fontWeight: 700, letterSpacing: "0.04em",
-                textTransform: "uppercase", color: "#fff", bgcolor: BRAND, border: 0, borderRadius: "12px", cursor: "pointer",
-                "&:hover": { bgcolor: "#6f0000" }, "&:disabled": { opacity: 0.6, cursor: "default" },
-              }}
-            >
-              {editingId ? "Save changes" : "Add product"}
+            <Box>
+              <AdminCard sx={{ p: { xs: "20px", sm: "30px" } }}>
+                <Typography sx={{ ...cardLabelSx, mb: "28px" }}>Pricing &amp; stock</Typography>
+                <Box sx={{ display: "grid", gap: "25px" }}>
+                  <Field label="Selling price (₹)" required>
+                    <Box component="input" required type="number" min="0" value={currentForm.price} onChange={setField("price")} sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Compare-at price (₹)">
+                    <Box component="input" type="number" min="0" value={currentForm.original_price} onChange={setField("original_price")} sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Stock">
+                    <Box component="input" type="number" min="0" step="1" value={currentForm.stock} onChange={setField("stock")} sx={{ ...inputSx, height: 55 }} />
+                  </Field>
+                  <Field label="Status">
+                    <Box component="select" value={currentForm.status || "active"} onChange={setField("status")} sx={{ ...inputSx, height: 55, cursor: "pointer" }}>
+                      <option value="active">Active (visible in store)</option>
+                      <option value="draft">Draft (hidden from store)</option>
+                      <option value="archived">Archived</option>
+                    </Box>
+                  </Field>
+                </Box>
+                <Box sx={{ mt: "24px" }}>
+                  {[
+                    ["is_featured", "Featured on home", Boolean(currentForm.is_featured)],
+                    ["is_new_arrival", "Mark as new arrival", Boolean(currentForm.is_new_arrival)],
+                    ["blouse_piece", "Blouse piece included", Boolean(currentForm.blouse_piece)],
+                  ].map(([field, label, checked]) => (
+                    <Box key={field} sx={{ height: 45, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <Typography sx={{ color: INK, fontSize: 17 }}>{label}</Typography>
+                      <Switch
+                        checked={checked}
+                        onChange={(event) => setFormField(field, field === "blouse_piece" ? (event.target.checked ? currentForm.blouse_piece || "Included" : "") : event.target.checked)}
+                        slotProps={{ input: { "aria-label": label } }}
+                      />
+                    </Box>
+                  ))}
+                </Box>
+              </AdminCard>
+              <Button type="submit" variant="contained" disabled={loading || uploadingImage} sx={{ mt: "30px", width: "100%", height: 55, fontSize: 17, fontWeight: 600 }}>
+                {effectiveEditingId ? "Save changes" : "Add saree"}
+              </Button>
+              <Button type="button" onClick={closeModal} variant="outlined" sx={{ mt: "15px", width: "100%", height: 55, color: INK, borderColor: BORDER, fontSize: 17, fontWeight: 500 }}>
+                Cancel
+              </Button>
             </Box>
           </Box>
         </Box>
+      </AdminCard>}
+      <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
+        <Box sx={{ p: "28px", bgcolor: "#fff" }}>
+          <Typography component="h2" sx={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: 30, color: INK }}>
+            Delete saree
+          </Typography>
+          <Typography sx={{ mt: "12px", color: MUTED, fontSize: 17 }}>
+            Delete {deleteTarget?.name}? This cannot be undone.
+          </Typography>
+          <Box sx={{ mt: "28px", display: "flex", justifyContent: "flex-end", gap: "12px" }}>
+            <Button onClick={() => setDeleteTarget(null)} variant="outlined" sx={{ px: "18px", color: INK, borderColor: BORDER }}>Cancel</Button>
+            <Button onClick={remove} variant="contained" disabled={loading} sx={{ px: "18px", bgcolor: adminColors.error }}>Delete</Button>
+          </Box>
+        </Box>
       </Dialog>
-    </Box>
+      <Snackbar open={savedNotice} autoHideDuration={4500} onClose={() => setNotice("")} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}>
+        <Alert onClose={() => setNotice("")} severity="success" sx={{ bgcolor: adminColors.ink, color: "#fff", borderRadius: 0 }}>{notice}</Alert>
+      </Snackbar>
+    </AdminPage>
   );
 }

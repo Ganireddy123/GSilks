@@ -6,12 +6,13 @@ This folder contains the MySQL schema, seed data, reset script, and reusable SQL
 
 The database is designed to match the app contract defined by the Node.js service layer in `server/services`:
 
-- `users` stores admin and customer accounts with `email`, `password_hash`, `role`, and `is_active`
+- `users` stores admin and customer accounts, ordering permissions, and authentication fields
 - `categories` stores product collections and slugs
 - `products` stores catalog rows with pricing, stock, category linkage, and filtering metadata
 - `cart_items` stores per-user cart state using a unique user + product key
-- `orders` stores checkout shipping and payment state
+- `orders` stores checkout shipping, payment state, totals, and Stripe references
 - `order_items` stores a product snapshot for each order line item
+- `addresses`, `wishlist_items`, `order_status_events`, `store_settings`, and `newsletter_subscribers` support the storefront and admin workflows
 
 ## 2. Schema and seed scripts
 
@@ -30,13 +31,13 @@ mysql -u root -p < database/seed_sample_activity.sql
 
 The fixture reuses an existing customer and products, creates no passwords, and does not adjust product stock. It can be run again without duplicating its sample orders or cart item.
 
-If your existing `gsilks_db` contains the earlier catalog-only layout, do not run `reset.sql` because it deletes that catalog. Run the one-time additive migration instead:
+For an existing database created from the earlier GSilks schema, back up the database and run the one-time storefront migration:
 
 ```bash
-mysql -u root -p < database/migrate_legacy_catalog.sql
+mysql -u root -p < database/migrate_storefront_features.sql
 ```
 
-The migration preserves existing category and product rows, adds the current catalog columns, and creates the missing users, cart, and order tables. It also creates the local admin and customer accounts. Do not run it after a fresh `schema.sql` installation or more than once.
+The migration targets `defaultdb`, preserves existing catalog and order data, and adds the columns and tables required by the expanded storefront. Do not run it after a fresh install or more than once.
 
 If you want to reset the database completely:
 
@@ -51,7 +52,7 @@ mysql -u root -p < database/seed.sql
 The expected database name is:
 
 ```text
-gsilks_db
+defaultdb
 ```
 
 The app uses the connection values in `server/.env`:
@@ -61,7 +62,7 @@ DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=your_mysql_password
-DB_NAME=gsilks_db
+DB_NAME=defaultdb
 ```
 
 ## 4. Compatibility rules
@@ -79,12 +80,12 @@ This SQL design follows the current backend contract and MySQL 8 conventions:
 
 ## 5. File overview
 
-- `schema.sql` — creates the database and tables
+- `schema.sql` — creates the tables in the pre-existing `defaultdb` database
 - `seed.sql` — inserts demo users, categories, products, cart items, and orders
 - `seed_sample_activity.sql` — adds repeatable sample cart/order activity for empty customer and admin views
 - `queries.sql` — reusable SQL snippets for common service calls
 - `reset.sql` — dev reset script to drop objects in safe reverse dependency order
-- `migrate_legacy_catalog.sql` — one-time additive migration for the earlier catalog-only schema
+- `migrate_storefront_features.sql` — one-time additive migration for an existing earlier GSilks schema
 
 ## 6. Seeded accounts
 

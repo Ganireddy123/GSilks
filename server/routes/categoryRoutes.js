@@ -3,6 +3,7 @@ const { getAllCategories, getCategoryById, createCategory, updateCategory, delet
 const authMiddleware = require('../middleware/authMiddleware');
 const { authorizeRoles } = require('../middleware/roleMiddleware');
 const validateMiddleware = require('../middleware/validateMiddleware');
+const uploadMiddleware = require('../middleware/uploadMiddleware');
 
 const CategoryRoutes = () => {
 const router = express.Router();
@@ -20,6 +21,7 @@ router.post(
   '/insert-category',
   authMiddleware,
   authorizeRoles('ADMIN'),
+  uploadMiddleware.categoryImage,
   validateMiddleware({
     name: { required: true, type: 'string', minLength: 2 },
     slug: { required: true, type: 'string', minLength: 2 }
@@ -30,6 +32,7 @@ router.put(
   '/update-category',
   authMiddleware,
   authorizeRoles('ADMIN'),
+  uploadMiddleware.categoryImage,
   (req, res, next) => {
     req.params.id = String(req.body.id || req.body.category_id || '');
     next();
@@ -53,6 +56,7 @@ router.post(
   '/',
   authMiddleware,
   authorizeRoles('ADMIN'),
+  uploadMiddleware.categoryImage,
   validateMiddleware({
     name: { required: true, type: 'string', minLength: 2 },
     slug: { required: true, type: 'string', minLength: 2 },
@@ -65,6 +69,7 @@ router.put(
   '/:id',
   authMiddleware,
   authorizeRoles('ADMIN'),
+  uploadMiddleware.categoryImage,
   validateMiddleware({
     id: { required: true, type: 'string', source: 'params' },
     name: { type: 'string', minLength: 2 },

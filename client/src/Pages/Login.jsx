@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useDispatch } from "react-redux";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Grid from "@mui/material/Grid";
 import Typography from "@mui/material/Typography";
 import TextField from "@mui/material/TextField";
 import Button from "@mui/material/Button";
@@ -14,6 +13,7 @@ import Divider from "@mui/material/Divider";
 import Alert from "@mui/material/Alert";
 import AppAPI from "../API";
 import { setSession } from "../State/slices/authSlice";
+import heroImage from "../assets/hero.png";
 
 const COLORS = {
   bg: "#F7F3EC",
@@ -33,6 +33,7 @@ const headingFont = "var(--font-heading, Georgia, 'Times New Roman', serif)";
 
 export default function Login({ adminOnly = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
 
   const [form, setForm] = useState({ email: "", password: "" });
@@ -60,7 +61,9 @@ export default function Login({ adminOnly = false }) {
           if (!session?.token || !session?.user) throw new Error(result.message || "Login failed.");
           if (adminOnly && session.user.role !== "ADMIN") throw new Error("This sign-in is for administrators only.");
           dispatch(setSession(session));
-          navigate(adminOnly ? "/admin/dashboard" : "/");
+          const from = location.state?.from;
+          const returnTo = from ? `${from.pathname || "/"}${from.search || ""}${from.hash || ""}` : "/";
+          navigate(adminOnly ? "/admin/dashboard" : returnTo, { replace: true });
         })
         .catch((err) => setError(err?.message || "Invalid email or password. Please try again."))
         .finally(() => setSubmitting(false));
@@ -72,13 +75,9 @@ export default function Login({ adminOnly = false }) {
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: COLORS.bg }}>
-      <Grid container sx={{ minHeight: "100vh" }}>
+      <Box sx={{ minHeight: "100vh", display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 5fr) minmax(0, 7fr)" } }}>
         {/* Left branded panel */}
-        <Grid
-          item
-          xs={false}
-          md={5}
-          sx={{
+        <Box sx={{
             display: { xs: "none", md: "flex" },
             flexDirection: "column",
             justifyContent: "space-between",
@@ -91,7 +90,7 @@ export default function Login({ adminOnly = false }) {
         >
           <Box
             component="img"
-            src="https://placehold.co/900x1200/2A0A10/3A0F17?text=+"
+            src={heroImage}
             alt=""
             aria-hidden="true"
             sx={{
@@ -107,8 +106,7 @@ export default function Login({ adminOnly = false }) {
             sx={{
               position: "absolute",
               inset: 0,
-              background:
-                "linear-gradient(180deg, rgba(58,15,23,0.75) 0%, rgba(58,15,23,0.92) 100%)",
+              backgroundColor: "rgba(58,15,23,0.52)",
             }}
           />
 
@@ -153,14 +151,10 @@ export default function Login({ adminOnly = false }) {
           </Box>
 
           <Box sx={{ position: "relative", zIndex: 1 }} />
-        </Grid>
+        </Box>
 
         {/* Right form panel */}
-        <Grid
-          item
-          xs={12}
-          md={7}
-          sx={{
+        <Box sx={{
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -216,7 +210,7 @@ export default function Login({ adminOnly = false }) {
 
             {!adminOnly && <Typography sx={{ color: COLORS.inkMuted, fontSize: 15, mb: 4 }}>
               New here?{" "}
-              <Box component={RouterLink} to="/signup" sx={{ color: COLORS.maroon, fontWeight: 600, textDecoration: "none" }}>
+              <Box component={RouterLink} to="/signup" state={location.state} sx={{ color: COLORS.maroon, fontWeight: 600, textDecoration: "none" }}>
                 Create an account
               </Box>
             </Typography>}
@@ -227,11 +221,13 @@ export default function Login({ adminOnly = false }) {
               </Alert>
             )}
 
-            <Box component="form" onSubmit={handleSubmit} noValidate>
+            <Box component="form" onSubmit={handleSubmit}>
               <TextField
                 label="Email address"
                 type="email"
                 fullWidth
+                required
+                autoComplete="email"
                 value={form.email}
                 onChange={handleChange("email")}
                 sx={{ mb: 2.5 }}
@@ -241,10 +237,12 @@ export default function Login({ adminOnly = false }) {
                 label="Password"
                 type={showPassword ? "text" : "password"}
                 fullWidth
+                required
+                autoComplete="current-password"
                 value={form.password}
                 onChange={handleChange("password")}
-                InputProps={{
-                  endAdornment: (
+                slotProps={{
+                  input: { endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
                         onClick={() => setShowPassword((s) => !s)}
@@ -255,7 +253,7 @@ export default function Login({ adminOnly = false }) {
                         {showPassword ? <VisibilityOff /> : <Visibility />}
                       </IconButton>
                     </InputAdornment>
-                  ),
+                  ) },
                 }}
                 sx={{ mb: 1.5 }}
               />
@@ -300,6 +298,7 @@ export default function Login({ adminOnly = false }) {
               <Button
                 fullWidth
                 variant="outlined"
+                disabled
                 sx={{
                   borderColor: COLORS.border,
                   color: COLORS.ink,
@@ -312,10 +311,13 @@ export default function Login({ adminOnly = false }) {
               >
                 Continue with Google
               </Button>
+              <Typography sx={{ mt: 1.5, fontSize: 12.5, color: COLORS.inkMuted, textAlign: "center" }}>
+                Google sign-in is unavailable until the store configures an OAuth provider.
+              </Typography>
             </Box>
           </Box>
-        </Grid>
-      </Grid>
+        </Box>
+      </Box>
     </Box>
   );
 }

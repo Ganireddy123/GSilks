@@ -12,6 +12,9 @@ const cartRoutes = require('./routes/cartRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const storefrontRoutes = require('./routes/storefrontRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
+const { webhook: stripeWebhook } = require('./controllers/paymentController');
 const notFoundMiddleware = require('./middleware/notFoundMiddleware');
 const errorMiddleware = require('./middleware/errorMiddleware');
 
@@ -61,6 +64,7 @@ app.use(
   })
 );
 
+app.post('/api/payment/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -88,6 +92,8 @@ mountApiRoutes('/api/orders', orderRoutes);
 mountApiRoutes('/api/user', userRoutes);
 mountApiRoutes('/api/users', userRoutes);
 mountApiRoutes('/api/admin', adminRoutes);
+mountApiRoutes('/api/storefront', storefrontRoutes);
+mountApiRoutes('/api/payment', paymentRoutes);
 
 app.apiEndpoints = registeredApiEndpoints;
 

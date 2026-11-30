@@ -120,7 +120,7 @@ If your MySQL user is not root, replace it with your username:
 mysql -u your_mysql_user -p < database/schema.sql
 ```
 
-This script creates the `gsilks_db` database and all required tables, indexes, and constraints.
+The schema targets the existing MySQL database named `defaultdb`; create that database first if needed. It creates the application tables, indexes, and constraints.
 
 ## 8. How to run database/seed.sql
 
@@ -167,11 +167,26 @@ DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=your_mysql_password
-DB_NAME=gsilks_db
+DB_NAME=defaultdb
 
 JWT_SECRET=replace_with_a_long_secure_random_secret
 JWT_EXPIRES_IN=7d
+
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_api_key
+CLOUDINARY_API_SECRET=your_api_secret
+IMAGE_STORAGE_PROVIDER=cloudinary
+
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PAYMENT_METHOD_TYPES=card,upi
 ```
+
+Stripe stays unavailable until the store owner configures the secret key and webhook signing secret. Configure the Stripe webhook URL as `https://<api-host>/api/payment/webhook` and subscribe to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `charge.refunded`. Never mark an online order paid from a browser redirect; the signed webhook is authoritative.
+
+For an existing database created from the earlier schema, take a backup and run `database/migrate_storefront_features.sql` once. The migration targets `defaultdb`; do not run it after the current fresh-install schema.
+
+Product image uploads use Cloudinary when all Cloudinary credentials are configured. If no Cloudinary credentials are set, uploads automatically use the local `server/uploads` directory and are served from `/uploads/...`. Set `IMAGE_STORAGE_PROVIDER=local` to select local storage explicitly, or `IMAGE_STORAGE_PROVIDER=cloudinary` to require Cloudinary credentials. Local disk storage is suitable for development and single-machine use; on hosts with ephemeral filesystems, uploaded images may be lost on redeploy or restart, so configure Cloudinary or another persistent image store for production.
 
 ## 10. Installation commands
 

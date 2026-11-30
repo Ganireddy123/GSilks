@@ -1,213 +1,106 @@
-import React from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useEffect, useMemo, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
 import Grid from "@mui/material/Grid";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import heroImage from "../../assets/hero.png";
-import { resolveAssetUrl } from "../../API";
-import { setCategories, setProductsError } from "../../State/slices/productsSlice";
-import AppAPI from "../../API";
+import Skeleton from "@mui/material/Skeleton";
+import Typography from "@mui/material/Typography";
+import AppAPI, { resolveAssetUrl } from "../../API";
+import { setCategories } from "../../State/slices/productsSlice";
+import { useDispatch, useSelector } from "react-redux";
+import { usePageRefresh } from "../PageRefreshContext";
 
-const COLORS = {
-  bg: "#F6F2EA",
-  gold: "#B98A3D",
-  maroon: "#7A1F2B",
-  ivory: "#F7F0E4",
-};
-
-const COLLECTIONS = [
-  {
-    title: "Kanchipuram Silk",
-    description: "Temple borders woven in pure mulberry silk and gold zari.",
-    image: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    title: "Banarasi Silk",
-    description: "Brocades from the looms of Varanasi.",
-    image: "https://images.unsplash.com/photo-1594736797933-d0f06ba7f5c7?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    title: "Mysore Silk Sarees",
-    description: "Premium Mysore silk sarees with classic designs.",
-    image: "https://images.unsplash.com/photo-1583391733956-6c78276477e2?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    title: "Designer Silk Sarees",
-    description: "Modern designer silk sarees for special occasions.",
-    image: "https://images.unsplash.com/photo-1583391733981-8498408e10c1?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
-function CollectionCard({ title, description, image, fallbackImage = image }) {
-  const [imageSrc, setImageSrc] = React.useState(image);
-
-  React.useEffect(() => {
-    setImageSrc(image);
-  }, [image]);
+function CollectionTile({ category }) {
+  const [image, setImage] = useState(resolveAssetUrl(category.image_url || category.image));
 
   return (
     <Box
+      component={RouterLink}
+      to={`/collections/${encodeURIComponent(category.slug || category.id)}`}
       sx={{
         position: "relative",
-        height: 320,
-        borderRadius: 0.5,
+        display: "block",
+        aspectRatio: "3 / 4",
         overflow: "hidden",
-        cursor: "pointer",
-        "&:hover img": { transform: "scale(1.04)" },
+        bgcolor: "var(--color-cream)",
+        textDecoration: "none",
+        "&:hover img": { transform: "scale(1.05)" },
       }}
     >
-      <Box
-        component="img"
-        src={imageSrc}
-        alt={title}
-        onError={() => {
-          setImageSrc((currentImage) =>
-            currentImage === fallbackImage ? currentImage : fallbackImage,
-          );
-        }}
-        sx={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          transition: "transform 0.4s ease",
-        }}
-      />
-      {/* Bottom gradient for text legibility */}
-      <Box
-        sx={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(180deg, rgba(58,18,22,0) 45%, rgba(58,18,22,0.75) 100%)",
-        }}
-      />
-      <Box
-        sx={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          p: 2.5,
-        }}
-      >
-        <Typography
-          sx={{
-            fontFamily: "var(--font-heading, Georgia, 'Times New Roman', serif)",
-            color: COLORS.ivory,
-            fontSize: 24,
-            lineHeight: 1.2,
-            mb: 0.5,
-          }}
-        >
-          {title}
-        </Typography>
-        <Typography
-          sx={{
-            color: "rgba(247,240,228,0.85)",
-            fontSize: 13.5,
-            lineHeight: 1.4,
-          }}
-        >
-          {description}
-        </Typography>
-      </Box>
+      {image ? (
+        <Box
+          component="img"
+          src={image}
+          alt={`${category.name} silk saree collection`}
+          loading="lazy"
+          onError={() => setImage("")}
+          sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block", transition: "transform 900ms ease" }}
+        />
+      ) : (
+        <Skeleton variant="rectangular" animation="wave" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", transform: "none", bgcolor: "rgba(255,255,255,0.5)" }} />
+      )}
+      <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.1) 46%, transparent 76%)" }} />
+      <Typography sx={{ position: "absolute", left: { xs: 12, sm: 20 }, bottom: { xs: 14, sm: 20 }, color: "#fff", fontFamily: "var(--font-heading)", fontSize: { xs: 20, sm: 24 }, lineHeight: 1.15 }}>
+        {category.name}
+      </Typography>
     </Box>
   );
 }
 
 export default function FeaturedCollections() {
+  const refreshVersion = usePageRefresh();
   const dispatch = useDispatch();
-  const categories = useSelector((state) => state.products.categories);
-  const collections = categories.length
-    ? categories.map((category, index) => {
-      const fallback = COLLECTIONS[index % COLLECTIONS.length];
-      const isPlaceholderImage = !category.image_url || category.image_url.includes("example.com");
-      return {
-        title: category.name,
-        description: category.description || "Explore the latest collection.",
-        image: isPlaceholderImage ? fallback.image : resolveAssetUrl(category.image_url),
-        fallbackImage: heroImage,
-      };
-    })
-    : COLLECTIONS.map((collection) => ({ ...collection, fallbackImage: heroImage }));
+  const allCategories = useSelector((state) => state.products.categories);
+  const [error, setError] = useState("");
 
-  React.useEffect(() => {
-    try {
-      AppAPI.getCategories.get()
-        .then((result) => dispatch(setCategories(result.data?.categories || [])))
-        .catch((e) => dispatch(setProductsError(e.message)));
-    } catch (err) {
-      dispatch(setProductsError(err.message));
-    }
-  }, [dispatch]);
+  useEffect(() => {
+    let active = true;
+    AppAPI.getCategories.get()
+      .then((result) => {
+        if (active) dispatch(setCategories(result.data?.categories || []));
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        setError(requestError.message);
+      });
+    return () => { active = false; };
+  }, [dispatch, refreshVersion]);
+
+  const collections = useMemo(() => allCategories
+    .filter((category) => [undefined, true, 1, "1"].includes(category.is_active)
+      && [undefined, true, 1, "1"].includes(category.is_visible))
+    .slice(0, 4), [allCategories]);
+
+  if (!collections.length) return null;
 
   return (
-    <Box sx={{ bgcolor: COLORS.bg, py: { xs: 6, md: 8 }, px: { xs: 3, md: 6 } }}>
-      {/* Header */}
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          mb: 4,
-          flexWrap: "wrap",
-          gap: 2,
-        }}
-      >
-        <Box>
-          <Typography
-            sx={{
-              fontSize: 12,
-              fontWeight: 600,
-              letterSpacing: "0.2em",
-              color: COLORS.gold,
-              mb: 1,
-            }}
-          >
-            FEATURED COLLECTIONS
-          </Typography>
-          <Typography
-            component="h2"
-            sx={{
-              fontFamily: "var(--font-heading, Georgia, 'Times New Roman', serif)",
-              color: COLORS.maroon,
-              fontSize: { xs: 34, md: 46 },
-              lineHeight: 1.1,
-            }}
-          >
-            Woven across India
+    <Box component="section" sx={{ bgcolor: "var(--color-ivory)", py: { xs: 7, sm: 8, md: 10 } }}>
+      <Box className="gsilks-container">
+        {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+        <Box sx={{ display: "flex", alignItems: { xs: "flex-start", md: "flex-end" }, justifyContent: "space-between", gap: 3, mb: 4, flexWrap: "wrap" }}>
+          <Box sx={{ maxWidth: 760 }}>
+            <Typography sx={{ mb: 1.25, color: "var(--color-muted)", fontSize: 11, letterSpacing: "0.28em", textTransform: "uppercase" }}>
+              The collections
+            </Typography>
+            <Typography component="h2" sx={{ mb: 1.25, fontFamily: "var(--font-heading)", fontSize: { xs: 30, sm: 36 }, fontWeight: 300, lineHeight: 1.1 }}>
+              Four looms, four hands, four moods
+            </Typography>
+            <Typography sx={{ maxWidth: 690, color: "var(--color-muted)", fontSize: 14, lineHeight: 1.6 }}>
+              Each collection is bought directly from weaving families we work with, in the weave they have practised for generations.
+            </Typography>
+          </Box>
+          <Typography component={RouterLink} to="/shop" sx={{ flexShrink: 0, color: "var(--color-ink)", fontSize: 11, letterSpacing: "0.22em", textTransform: "uppercase", textDecoration: "none", borderBottom: "1px solid var(--color-gold)", pb: 0.5, "&:hover": { color: "var(--color-maroon)" } }}>
+            View all sarees
           </Typography>
         </Box>
-
-        <Box
-          component="a"
-          href="/collections"
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.75,
-            color: COLORS.maroon,
-            textDecoration: "none",
-            fontSize: 15,
-            "&:hover": { opacity: 0.75 },
-          }}
-        >
-          All collections
-          <ArrowForwardIcon sx={{ fontSize: 18 }} />
-        </Box>
+        <Grid container spacing={{ xs: 1.5, sm: 3 }}>
+          {collections.map((category) => (
+            <Grid key={category.id || category.slug} size={{ xs: 6, md: 3 }}>
+              <CollectionTile category={category} />
+            </Grid>
+          ))}
+        </Grid>
       </Box>
-
-      {/* Grid */}
-      <Grid container spacing={2.5}>
-        {collections.map((c) => (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }} key={c.title}>
-            <CollectionCard {...c} />
-          </Grid>
-        ))}
-      </Grid>
     </Box>
   );
 }

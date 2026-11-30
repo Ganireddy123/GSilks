@@ -1,8 +1,7 @@
 const db = require('../db/db.js');
 const ApiError = require('../utils/ApiError');
-const MAX_CATEGORIES = 4;
 const categorySelect = `
-  SELECT c.id, c.name, c.slug, c.description,
+  SELECT c.id, c.name, c.slug, c.description, c.sort_order,
          CASE
            WHEN c.image_url IS NULL OR c.image_url = '' OR c.image_url LIKE '%example.com%'
            THEN (
@@ -18,15 +17,19 @@ const categorySelect = `
            )
            ELSE c.image_url
          END AS image_url,
-         c.is_active, c.created_at, c.updated_at
+         c.is_active,
+         (SELECT COUNT(*) FROM products live_products
+          WHERE live_products.category_id = c.id
+            AND live_products.is_active = 1 AND live_products.status = 'active') AS product_count,
+         c.created_at, c.updated_at
   FROM categories c`;
 
 const CategoryService = () => {
   const getAllCategories = async (DATA = {}) => {
     const { isActiveOnly = false } = DATA;
     const query = isActiveOnly
-      ? `${categorySelect} WHERE c.is_active = 1 ORDER BY c.created_at DESC`
-      : `${categorySelect} ORDER BY c.created_at DESC`;
+      ? `${categorySelect} WHERE c.is_active = 1 ORDER BY c.sort_order ASC, c.created_at DESC`
+      : `${categorySelect} ORDER BY c.sort_order ASC, c.created_at DESC`;
     return await db.query(query, []);
   };
 
@@ -39,19 +42,14 @@ const CategoryService = () => {
   };
 
   const createCategory = async (DATA) => {
-    const { name, slug, description = '', image_url = '', is_active = 1 } = DATA;
+    const { name, slug, description = '', image_url = '', is_active = 1, sort_order = 0 } = DATA;
     if (!name || !slug) {
       throw new ApiError(400, 'Category name and slug are required.', ['Category name and slug are required.']);
     }
-    const countRows = await db.query('SELECT COUNT(*) AS total FROM categories');
-    if (Number(countRows[0].total) >= MAX_CATEGORIES) {
-      throw new ApiError(400, `A maximum of ${MAX_CATEGORIES} categories is allowed.`, ['Category limit reached.']);
-    }
-
     try {
       const result = await db.query(
-        'INSERT INTO categories (name, slug, description, image_url, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())',
-        [name.trim(), String(slug).trim(), description, image_url, is_active ? 1 : 0]
+        'INSERT INTO categories (name, slug, description, image_url, sort_order, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())',
+        [name.trim(), String(slug).trim(), description, image_url, Number(sort_order) || 0, is_active ? 1 : 0]
       );
       return await getCategoryById({ id: result.insertId });
     } catch (error) {
@@ -68,14 +66,15 @@ const CategoryService = () => {
     const updatedSlug = DATA.slug ?? existing.slug;
     const updatedDescription = DATA.description ?? existing.description;
     const updatedImageUrl = DATA.image_url ?? existing.image_url;
+    const updatedSortOrder = DATA.sort_order !== undefined ? Number(DATA.sort_order) : Number(existing.sort_order || 0);
     const updatedIsActive = DATA.is_active !== undefined
       ? (DATA.is_active ? 1 : 0)
       : existing.is_active;
 
     try {
       await db.query(
-        'UPDATE categories SET name = ?, slug = ?, description = ?, image_url = ?, is_active = ?, updated_at = NOW() WHERE id = ?',
-        [updatedName, updatedSlug, updatedDescription, updatedImageUrl, updatedIsActive, DATA.id]
+        'UPDATE categories SET name = ?, slug = ?, description = ?, image_url = ?, sort_order = ?, is_active = ?, updated_at = NOW() WHERE id = ?',
+        [updatedName, updatedSlug, updatedDescription, updatedImageUrl, updatedSortOrder, updatedIsActive, DATA.id]
       );
       return await getCategoryById({ id: DATA.id });
     } catch (error) {

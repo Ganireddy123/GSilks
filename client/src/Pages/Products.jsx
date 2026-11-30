@@ -1,491 +1,626 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useParams } from "react-router-dom";
+import Accordion from "@mui/material/Accordion";
+import AccordionDetails from "@mui/material/AccordionDetails";
+import AccordionSummary from "@mui/material/AccordionSummary";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
 import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
+import AddIcon from "@mui/icons-material/Add";
+import CheckIcon from "@mui/icons-material/Check";
+import FavoriteIcon from "@mui/icons-material/Favorite";
+import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined";
+import RemoveIcon from "@mui/icons-material/Remove";
+import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
+import { setCart } from "../State/slices/cartSlice";
+import { setProductsError } from "../State/slices/productsSlice";
+import AppAPI, { resolveAssetUrl } from "../API";
 import Navbar from "../Components/Home/NavBar";
 import Footer from "../Components/Home/Footer";
-import { setProductsError } from "../State/slices/productsSlice";
-import { setCart } from "../State/slices/cartSlice";
-import AppAPI, { resolveAssetUrl } from "../API";
+import { usePageRefresh } from "../Components/PageRefreshContext";
 
-/* ---------- design tokens (from the screenshots) ---------- */
-const PAGE_BG = "#eee9de";
-const INK = "#1f1b16";
-const BODY = "#57534e";
-const MUTED = "#8a8378";
-const GOLD = "#b8893c";
-const GOLD_LIGHT = "#c4a05f";
-const MAROON = "#6b0f22";
-const BORDER = "#e4dfd5";
-const FONT = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
-const SERIF = '"Lora", "Playfair Display", Georgia, "Times New Roman", serif';
-
-const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-
-/* ---------- icons ---------- */
-const ip = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" };
-const Svg = ({ size = 20, children, ...rest }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" {...ip} {...rest}>{children}</svg>
-);
-const HeartIcon = ({ filled }) => (
-  <Svg fill={filled ? MAROON : "none"} stroke={filled ? MAROON : "#57534e"}><path d="M12 20.5s-7.5-4.6-9.2-9.3C1.7 8 3.5 4.8 6.8 4.8c2 0 3.5 1.1 5.2 3.1 1.7-2 3.2-3.1 5.2-3.1 3.3 0 5.1 3.2 4 6.4-1.7 4.7-9.2 9.3-9.2 9.3z" /></Svg>
-);
-const ChevronLeft = () => <Svg size={18}><path d="M15 5l-7 7 7 7" /></Svg>;
-const ChevronRight = () => <Svg size={18}><path d="M9 5l7 7-7 7" /></Svg>;
-const MinusIcon = () => <Svg size={18}><path d="M5 12h14" /></Svg>;
-const PlusIcon = () => <Svg size={18}><path d="M12 5v14M5 12h14" /></Svg>;
-const CartIcon = () => (
-  <Svg size={22}><circle cx="9" cy="20" r="1.3" /><circle cx="18" cy="20" r="1.3" /><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L21 8H6" /></Svg>
-);
-const ShareIcon = () => (
-  <Svg size={22}><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></Svg>
-);
-const ShieldIcon = () => <Svg size={22}><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8.2-7.5 9.5-4.4-1.3-7.5-4.9-7.5-9.5V6L12 3z" /></Svg>;
-const TruckIcon = () => (
-  <Svg size={22}><path d="M2 6h11v10H2zM13 9h4.5L21 12.5V16h-8" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></Svg>
-);
-const RefreshIcon = () => <Svg size={22}><path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.3L20 15.5M20 20v-4.5h-4.5" /></Svg>;
-const StarIcon = ({ filled }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill={filled ? "#f5a623" : "none"} stroke="#f5a623" strokeWidth="1.6" strokeLinejoin="round">
-    <path d="M12 2.8l2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4 6.3 20.5l1.2-6.4L2.8 9.6l6.4-.9L12 2.8z" />
-  </svg>
-);
-
-/* ---------- helpers ---------- */
-const normalizeImages = (p) => {
-  const list = Array.isArray(p?.images) ? p.images.map((i) => (typeof i === "string" ? i : i?.url || i?.image_url)).filter(Boolean).map(resolveAssetUrl) : [];
-  const primaryImage = resolveAssetUrl(p?.image_url);
-  if (primaryImage && !list.includes(primaryImage)) list.unshift(primaryImage);
-  return list;
+const COLORS = {
+  page: "#FAF6F1",
+  maroon: "#5C0A14",
+  heading: "#1A1512",
+  body: "#6E625C",
+  divider: "#E6DDD0",
+  green: "#1F6B4A",
+  share: "#4A3F3A",
 };
 
-const normalizeSwatches = (p) => {
-  if (Array.isArray(p?.colors) && p.colors.length) {
-    return p.colors.map((c) =>
-      typeof c === "string"
-        ? { name: c, hex: typeof CSS !== "undefined" && CSS.supports?.("color", c) ? c : "#c9a96a" }
-        : { name: c.name, hex: c.hex || c.code || "#c9a96a" }
-    );
-  }
-  if (!p?.color) return [];
-  const colorIsValid = typeof CSS !== "undefined" && CSS.supports?.("color", p.color);
-  return [{ name: p.color, hex: colorIsValid ? p.color : "#c9a96a" }];
+const SERIF = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
+const SANS = '"Inter", "Segoe UI", Arial, sans-serif';
+const money = (value) => `₹${Number(value).toLocaleString("en-IN")}`;
+
+const imageList = (product) => {
+  const images = Array.isArray(product?.images)
+    ? product.images
+      .map((image) => (typeof image === "string" ? image : image?.url || image?.image_url))
+      .filter((image) => image && !image.includes("example.com"))
+      .map(resolveAssetUrl)
+    : [];
+  const primaryImage = product?.image_url && !product.image_url.includes("example.com")
+    ? resolveAssetUrl(product.image_url)
+    : "";
+  if (primaryImage && !images.includes(primaryImage)) images.unshift(primaryImage);
+  return images;
 };
 
-const roundBtn = {
-  width: 40, height: 40, borderRadius: "50%", border: 0, cursor: "pointer", color: "#292524",
-  display: "grid", placeItems: "center", backdropFilter: "blur(4px)", transition: "background-color .15s",
-};
+const isProductActive = (product) => product && !(
+  product.is_active === false
+  || product.is_active === 0
+  || product.is_active === "0"
+  || product.status === "archived"
+  || product.status === "draft"
+);
 
-const trustItems = [
-  { icon: <ShieldIcon />, text: "Authenticity Guaranteed" },
-  { icon: <TruckIcon />, text: "Free Express Shipping" },
-  { icon: <RefreshIcon />, text: "15-Day Easy Returns" },
-];
+function ProductAccordion({ product, expandedPanel, onChange }) {
+  const details = [
+    product.fabric || product.material ? `Fabric: ${product.fabric || product.material}` : "",
+    product.weave ? `Weave: ${product.weave}` : "",
+    product.saree_length ? `Length: ${product.saree_length}` : "",
+    product.blouse_piece ? `Blouse piece: ${product.blouse_piece}` : "",
+    product.color ? `Colour: ${product.color}` : "",
+    product.occasion ? `Occasion: ${product.occasion}` : "",
+    product.weight_grams ? `Weight: ${product.weight_grams} g` : "",
+  ].filter(Boolean).join(" · ");
+  const panels = [
+    { id: "description", label: "Description", text: product.description?.trim() },
+    { id: "details", label: "Saree details", text: details },
+    { id: "care", label: "Care", text: product.care_instructions?.trim() },
+  ];
 
-/* ---------- page ---------- */
+  return (
+    <Box sx={{ mt: { xs: 5, md: 8 }, borderTop: `1px solid ${COLORS.divider}` }}>
+      {panels.map((panel) => {
+        const expanded = expandedPanel === panel.id;
+        return (
+          <Accordion
+            key={panel.id}
+            disableGutters
+            elevation={0}
+            expanded={expanded}
+            onChange={(_, isExpanded) => onChange(isExpanded ? panel.id : false)}
+            slotProps={{ transition: { timeout: 200 } }}
+            sx={{
+              m: 0,
+              bgcolor: "transparent",
+              borderBottom: `1px solid ${COLORS.divider}`,
+              borderRadius: 0,
+              "&:before": { display: "none" },
+              boxShadow: "none",
+            }}
+          >
+            <AccordionSummary
+              aria-controls={`${panel.id}-content`}
+              id={`${panel.id}-header`}
+              expandIcon={expanded
+                ? <KeyboardArrowUpIcon sx={{ color: COLORS.body, fontSize: 20 }} />
+                : <KeyboardArrowDownIcon sx={{ color: COLORS.body, fontSize: 20 }} />}
+              sx={{
+                minHeight: 0,
+                px: 0,
+                py: 3,
+                "&.Mui-expanded": { minHeight: 0 },
+                "& .MuiAccordionSummary-content": { my: 0 },
+                "& .MuiAccordionSummary-content.Mui-expanded": { my: 0 },
+                "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
+              }}
+            >
+              <Typography sx={{ color: COLORS.heading, fontFamily: SERIF, fontSize: 17, fontWeight: 500, letterSpacing: "0.18em", textTransform: "uppercase" }}>
+                {panel.label}
+              </Typography>
+            </AccordionSummary>
+            <AccordionDetails id={`${panel.id}-content`} sx={{ px: 0, pt: 0, pb: 3.5 }}>
+              <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 17, fontWeight: 400, lineHeight: 1.7 }}>
+                {panel.text || "No information has been provided."}
+              </Typography>
+            </AccordionDetails>
+          </Accordion>
+        );
+      })}
+    </Box>
+  );
+}
+
+function CollectionCard({ item, saved, updating, onToggle, eyebrow }) {
+  const images = imageList(item);
+  const image = images[0];
+  const originalPrice = Number(item.compare_at_price ?? item.original_price ?? 0);
+  const price = Number(item.price || 0);
+  const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+  const badge = item.is_new_arrival ? "New" : discount > 0 ? `${discount}% off` : "";
+  const detailPath = `/product/${encodeURIComponent(item.slug || item.id)}`;
+  return (
+    <Box sx={{ width: "100%", maxWidth: 309 }}>
+      <Box sx={{ position: "relative", aspectRatio: "3 / 4", overflow: "hidden", bgcolor: "#EDE4D9" }}>
+        <Box component={RouterLink} to={detailPath} aria-label={`View ${item.name}`} sx={{ position: "absolute", inset: 0 }}>
+          {image
+            ? <Box component="img" src={image} alt={`${item.name} silk saree`} loading="lazy" sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+            : <Box role="img" aria-label={`${item.name}: image unavailable`} sx={{ width: "100%", height: "100%" }} />}
+        </Box>
+        {badge && <Box sx={{ position: "absolute", top: 16, left: 16, px: 1.75, py: 0.5, bgcolor: COLORS.page, color: COLORS.heading, fontFamily: SANS, fontSize: 14, fontWeight: 600 }}>
+          {badge}
+        </Box>}
+        <IconButton
+          type="button"
+          aria-label={saved ? `Remove ${item.name} from wishlist` : `Add ${item.name} to wishlist`}
+          aria-pressed={saved}
+          disabled={updating}
+          onClick={onToggle}
+          sx={{
+            position: "absolute",
+            top: 16,
+            right: 16,
+            width: 40,
+            height: 40,
+            bgcolor: "#F3EEE8",
+            color: saved ? COLORS.maroon : COLORS.heading,
+            "&:hover": { bgcolor: "#F3EEE8" },
+            "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
+          }}
+        >
+          {saved ? <FavoriteIcon sx={{ fontSize: 20 }} /> : <FavoriteBorderIcon sx={{ fontSize: 20 }} />}
+        </IconButton>
+      </Box>
+      {eyebrow && <Typography sx={{ mt: 2.5, color: COLORS.body, fontFamily: SANS, fontSize: 13, letterSpacing: "0.2em", textTransform: "uppercase" }}>
+        {eyebrow}
+      </Typography>}
+      <Typography component={RouterLink} to={detailPath} sx={{ display: "block", mt: 1, color: COLORS.heading, fontFamily: SERIF, fontSize: 24, fontWeight: 400, lineHeight: 1.1, textDecoration: "none", "&:hover": { color: COLORS.maroon } }}>
+        {item.name}
+      </Typography>
+      <Typography sx={{ mt: 1.25, color: COLORS.heading, fontFamily: SANS, fontSize: 18, fontWeight: 500 }}>
+        {money(price)}
+      </Typography>
+      {discount > 0 && <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 14, textDecoration: "line-through" }}>{money(originalPrice)}</Typography>}
+    </Box>
+  );
+}
+
 export default function ProductDetail() {
+  const refreshVersion = usePageRefresh();
   const { id } = useParams();
   const dispatch = useDispatch();
+  const location = useLocation();
   const navigate = useNavigate();
   const storeItems = useSelector((state) => state.products.items);
-  const categories = useSelector((state) => state.products.availableCategories);
   const isLoggedIn = useSelector((state) => Boolean(state.auth.token));
-
-  const fromStore = useMemo(
-    () => storeItems.find((p) => String(p.id) === String(id)),
-    [storeItems, id]
-  );
   const [fetched, setFetched] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const product = fromStore || fetched;
-
-  const [imgIndex, setImgIndex] = useState(0);
-  const [color, setColor] = useState("");
-  const [length, setLength] = useState("");
-  const [qty, setQty] = useState(1);
-  const [wished, setWished] = useState(false);
-  const [tab, setTab] = useState("description");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [wishlistIds, setWishlistIds] = useState([]);
+  const [updatingWishlistIds, setUpdatingWishlistIds] = useState([]);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [expandedPanel, setExpandedPanel] = useState("description");
+  const [storeSettings, setStoreSettings] = useState(null);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [toast, setToast] = useState("");
 
-  /* If the product isn't already in the store (e.g. page opened directly), load it. */
-  useEffect(() => {
-    if (fromStore) return undefined;
-    let active = true;
-    setLoading(true);
-    try {
-      AppAPI.getProductById.get({ id })
-        .then((result) => { if (active) setFetched(result.data?.product || null); })
-        .catch((e) => { if (active) dispatch(setProductsError(e.message)); })
-        .finally(() => { if (active) setLoading(false); });
-    } catch (err) {
-      setLoading(false);
-      dispatch(setProductsError(err.message));
-    }
-    return () => { active = false; };
-  }, [id, fromStore, dispatch]);
-
-  const images = useMemo(() => normalizeImages(product), [product]);
-  const swatches = useMemo(() => normalizeSwatches(product), [product]);
-  const lengths = useMemo(
-    () => (Array.isArray(product?.sizes) && product.sizes.length ? product.sizes : product?.saree_length ? [product.saree_length] : []),
-    [product]
+  const fromStore = useMemo(
+    () => storeItems.find((item) => String(item.id) === String(id) || String(item.slug) === String(id)),
+    [storeItems, id],
   );
+  const fetchedMatchesRoute = fetched && (String(fetched.id) === String(id) || String(fetched.slug) === String(id));
+  const candidate = fetchedMatchesRoute ? fetched : fromStore;
+  const product = isProductActive(candidate) ? candidate : null;
+  const currentProductId = product?.id;
+  const productCategorySlug = product?.category_slug;
+  const stockValue = Number(product?.stock_quantity ?? product?.stock ?? 0);
+  const stock = Number.isFinite(stockValue) ? Math.max(0, Math.floor(stockValue)) : 0;
+  const wishlistIdsKey = String(currentProductId ?? "");
+  const wished = Boolean(currentProductId && wishlistIds.includes(wishlistIdsKey));
+  const updatingWishlist = updatingWishlistIds.includes(wishlistIdsKey);
+  const price = Number(product?.price || 0);
+  const compareAtPrice = Number(product?.compare_at_price ?? product?.original_price ?? 0);
+  const discount = compareAtPrice > price ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100) : 0;
+  const productEyebrow = String(product?.fabric || product?.material || product?.category_name || "").trim();
+  const shippingPolicy = String(storeSettings?.shipping_policy || "").trim();
+  const whatsappNumber = String(storeSettings?.whatsapp_number || "").trim();
+  const whatsappDigits = whatsappNumber.replace(/\D/g, "");
 
   useEffect(() => {
-    if (!product) return;
-    setImgIndex(0);
-    setQty(1);
-    setColor(swatches.find((s) => s.name === product.color)?.name || swatches[0]?.name || "");
-    setLength(lengths[0] || "");
-  }, [product?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (fromStore && refreshVersion === 0) {
+      if (!isProductActive(fromStore)) Promise.resolve().then(() => setLoading(false));
+      return undefined;
+    }
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        setFetched(null);
+        setLoadError("");
+        setLoading(true);
+      }
+    });
+    AppAPI.getProductById.get({ id })
+      .then((result) => {
+        if (!active) return;
+        const nextProduct = result.data?.product || null;
+        setFetched(nextProduct);
+        if (!nextProduct || !isProductActive(nextProduct)) setLoadError("This piece may no longer be available.");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setLoadError(error.message);
+        dispatch(setProductsError(error.message));
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [dispatch, fromStore, id, refreshVersion]);
+
+  useEffect(() => {
+    if (!isLoggedIn || !currentProductId) {
+      Promise.resolve().then(() => setWishlistIds([]));
+      return undefined;
+    }
+    let active = true;
+    AppAPI.getWishlist.get()
+      .then((result) => {
+        if (!active) return;
+        setWishlistIds((result.data?.items || []).map((item) => String(item.product_id)));
+      })
+      .catch((error) => { if (active) setToast(error.message); });
+    return () => { active = false; };
+  }, [currentProductId, isLoggedIn, refreshVersion]);
+
+  useEffect(() => {
+    let active = true;
+    AppAPI.getStoreSettings.get()
+      .then((result) => { if (active) setStoreSettings(result.data?.settings || null); })
+      .catch((error) => { if (active) setToast(error.message); });
+    return () => { active = false; };
+  }, [refreshVersion]);
+
+  useEffect(() => {
+    if (!productCategorySlug) {
+      Promise.resolve().then(() => setRelatedProducts([]));
+      return undefined;
+    }
+    let active = true;
+    AppAPI.getProducts.get({ category: productCategorySlug, limit: 5 })
+      .then((result) => {
+        if (!active) return;
+        setRelatedProducts((result.data?.items || [])
+          .filter((item) => String(item.id) !== String(currentProductId) && isProductActive(item))
+          .slice(0, 4));
+      })
+      .catch((error) => { if (active) setToast(error.message); });
+    return () => { active = false; };
+  }, [currentProductId, productCategorySlug, refreshVersion]);
+
+  useEffect(() => {
+    Promise.resolve().then(() => {
+      setQuantity(stock > 0 ? (current) => Math.min(current, stock) : 1);
+    });
+  }, [currentProductId, stock]);
 
   if (!product) {
     return (
       <>
         <Navbar />
-        <Box sx={{ bgcolor: PAGE_BG, minHeight: "65vh", px: { xs: 3, md: "38px" }, py: 8, fontFamily: FONT }}>
-          <Typography sx={{ fontFamily: FONT, color: MUTED }}>{loading ? "Loading product..." : "This product could not be found."}</Typography>
+        <Box component="main" sx={{ minHeight: "65vh", bgcolor: COLORS.page, borderTop: `1px solid ${COLORS.divider}`, display: "grid", placeItems: "center", px: 2 }}>
+          {loading ? (
+            <Box role="status" aria-label="Loading saree"><CircularProgress size={26} sx={{ color: COLORS.maroon }} /></Box>
+          ) : (
+            <Box sx={{ textAlign: "center", maxWidth: 420 }}>
+              <Typography component="h1" sx={{ color: COLORS.heading, fontFamily: SERIF, fontSize: 40 }}>Saree not found</Typography>
+              <Typography sx={{ mt: 1, color: COLORS.body, fontFamily: SANS }}>This piece may no longer be available.</Typography>
+              {loadError && <Alert severity="error" sx={{ mt: 2 }}>{loadError}</Alert>}
+              <Button component={RouterLink} to="/sarees" variant="outlined" sx={{ mt: 3, borderRadius: 0, borderColor: COLORS.maroon, color: COLORS.maroon }}>
+                Browse sarees
+              </Button>
+            </Box>
+          )}
         </Box>
         <Footer />
       </>
     );
   }
 
-  const price = Number(product.price || 0);
-  const original = Number(product.original_price || 0);
-  const off = original > price ? Math.round(((original - price) / original) * 100) : 0;
-  const stock = Number(product.stock ?? 1);
-  const categoryName = product.category_name || categories?.find((c) => String(c.id) === String(product.category_id))?.name || "Silk Sarees";
-  const rating = Number(product.rating || 0);
-  const reviewCount = Number(product.review_count || 0);
-  const paragraphs = String(product.description || "").split(/\n{2,}|\r\n{2,}/).map((s) => s.trim()).filter(Boolean);
-  const specs = [
-    ["SKU", product.sku], ["Material", product.material], ["Colour", product.color],
-    ["Saree length", product.saree_length], ["Blouse piece", product.blouse_piece],
-  ].filter(([, v]) => v);
+  const productImages = imageList(product);
+  const productImage = productImages[0];
+  const canAdd = stock > 0;
+  const cartPayload = { productId: product.id, quantity };
 
-  const next = (step) => setImgIndex((i) => (i + step + images.length) % images.length);
-  const cartPayload = { productId: product.id, quantity: qty };
+  const toggleWishlist = (targetProduct = product) => {
+    if (!isLoggedIn) {
+      navigate("/login", { state: { from: location } });
+      return;
+    }
+    const targetId = String(targetProduct.id);
+    const alreadySaved = wishlistIds.includes(targetId);
+    if (updatingWishlistIds.includes(targetId)) return;
+    setUpdatingWishlistIds((current) => [...current, targetId]);
+    const request = alreadySaved
+      ? AppAPI.removeWishlistItem.delete({ productId: targetProduct.id })
+      : AppAPI.addWishlistItem.post(undefined, { productId: targetProduct.id });
+    request
+      .then(() => {
+        setWishlistIds((current) => alreadySaved
+          ? current.filter((savedId) => savedId !== targetId)
+          : [...current, targetId]);
+        setToast(alreadySaved ? "Removed from wishlist" : "Saved to wishlist");
+      })
+      .catch((error) => setToast(error.message))
+      .finally(() => setUpdatingWishlistIds((current) => current.filter((updatingId) => updatingId !== targetId)));
+  };
 
-  const addToCart = () => {
-    if (!isLoggedIn) return navigate("/login");
+  const purchase = async (checkout = false) => {
+    if (!isLoggedIn) {
+      navigate("/login", { state: { from: location } });
+      return;
+    }
+    setCartBusy(true);
     try {
-      AppAPI.addToCart.post(undefined, cartPayload)
-        .then((result) => {
-          dispatch(setCart(result.data?.cart));
-          setToast("Added to cart");
-        })
-        .catch((e) => setToast(e.message));
-    } catch (err) {
-      setToast(err.message);
+      const result = await AppAPI.addToCart.post(undefined, cartPayload);
+      dispatch(setCart(result.data?.cart));
+      if (checkout) navigate("/checkout");
+      else setToast("Added to bag");
+    } catch (error) {
+      setToast(error.message);
+    } finally {
+      setCartBusy(false);
     }
   };
-  const buyNow = () => {
-    if (!isLoggedIn) return navigate("/login");
+
+  const shareProduct = async () => {
     try {
-      AppAPI.addToCart.post(undefined, cartPayload)
-        .then((result) => {
-          dispatch(setCart(result.data?.cart));
-          navigate("/checkout");
-        })
-        .catch((e) => setToast(e.message));
-    } catch (err) {
-      setToast(err.message);
+      if (navigator.share) await navigator.share({ title: product.name, url: window.location.href });
+      else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+        setToast("Product link copied");
+      } else {
+        setToast("Sharing is unavailable in this browser.");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") setToast(error.message);
     }
   };
-  const share = () => {
-    const url = window.location.href;
-    if (navigator.share) navigator.share({ title: product.name, url }).catch(() => {});
-    else navigator.clipboard?.writeText(url).then(() => setToast("Link copied"));
-  };
-
-  const tabs = [
-    { key: "description", label: "Description" },
-    { key: "specs", label: "Specs" },
-    { key: "reviews", label: reviewCount ? `Reviews (${reviewCount})` : "Reviews" },
-  ];
 
   return (
     <>
       <Navbar />
-      <Box sx={{ bgcolor: PAGE_BG, px: { xs: 2, md: "38px" }, pt: "26px", pb: 8, fontFamily: FONT }}>
-        <Box sx={{ maxWidth: 1180, mx: "auto" }}>
-          {/* breadcrumb */}
-          <Box component="nav" aria-label="Breadcrumb" sx={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontFamily: FONT, fontSize: 15, color: MUTED, mb: "26px" }}>
-            <Box component={RouterLink} to="/products" sx={{ color: "inherit", textDecoration: "none", "&:hover": { color: INK } }}>Products</Box>
-            <ChevronRight />
-            <Box component={RouterLink} to={`/products${product.category_slug ? `?category=${product.category_slug}` : ""}`} sx={{ color: "inherit", textDecoration: "none", "&:hover": { color: INK } }}>{categoryName}</Box>
-            <ChevronRight />
-            <Box component="span" sx={{ color: INK, fontWeight: 500 }}>{product.name}</Box>
+      <Box component="main" sx={{ minHeight: "100vh", bgcolor: COLORS.page, color: COLORS.heading, borderTop: `1px solid ${COLORS.divider}`, fontFamily: SANS }}>
+      <Box sx={{ width: "100%", maxWidth: 1420, mx: "auto", px: { xs: 2.5, md: 5 }, pt: { xs: 3.5, md: 5.5 }, pb: 10 }}>
+        <Box
+          component={RouterLink}
+          to="/sarees"
+          sx={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 1,
+            color: COLORS.body,
+            fontFamily: SANS,
+            fontSize: 13,
+            letterSpacing: "0.15em",
+            textDecoration: "none",
+            textTransform: "uppercase",
+            "&:hover": { color: COLORS.maroon },
+            "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 3 },
+          }}
+        >
+          <Box component="span" aria-hidden="true" sx={{ fontSize: 22, lineHeight: 1 }}>‹</Box>
+          All sarees
+        </Box>
+
+        <Box
+          sx={{
+            mt: { xs: 3.5, md: 4.5 },
+            display: "grid",
+            gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 1fr)" },
+            gap: { xs: 4, md: 10 },
+            alignItems: "start",
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Box sx={{ aspectRatio: "4 / 5", overflow: "hidden", bgcolor: "#EDE4D9" }}>
+              {productImage
+                ? <Box component="img" src={productImage} alt={`${product.name}${productEyebrow ? `, ${productEyebrow}` : ""}`} sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
+                : <Box role="img" aria-label={`${product.name}: image unavailable`} sx={{ width: "100%", height: "100%" }} />}
+            </Box>
           </Box>
 
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: { xs: 4, md: "60px" }, alignItems: "start" }}>
-            {/* ---------- gallery ---------- */}
-            <Box sx={{ display: "flex", flexDirection: { xs: "column-reverse", md: "row" }, gap: "20px" }}>
-              {images.length > 1 && (
-                <Box sx={{ display: "flex", flexDirection: { xs: "row", md: "column" }, gap: "14px", width: { xs: "100%", md: 100 }, flexShrink: 0, overflowX: { xs: "auto", md: "visible" } }}>
-                  {images.map((src, i) => (
-                    <Box
-                      key={src + i}
-                      component="button"
-                      type="button"
-                      onClick={() => setImgIndex(i)}
-                      aria-label={`View ${i + 1}`}
-                      sx={{
-                        p: 0, cursor: "pointer", bgcolor: "transparent", width: 100, minWidth: 100, height: 122, borderRadius: "10px",
-                        overflow: "hidden", border: `2px solid ${i === imgIndex ? GOLD : "transparent"}`, flexShrink: 0,
-                        boxShadow: i === imgIndex ? "0 0 0 1px #e9d9b8" : "none",
-                      }}
-                    >
-                      <Box component="img" src={src} alt={`View ${i + 1}`} sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block", fontFamily: FONT, fontSize: 20, color: BODY }} />
-                    </Box>
-                  ))}
+          <Box sx={{ minWidth: 0 }}>
+            {productEyebrow && <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 13, fontWeight: 400, letterSpacing: "0.2em", textTransform: "uppercase" }}>
+              {productEyebrow}
+            </Typography>}
+            <Typography component="h1" sx={{ mt: 1.5, color: COLORS.heading, fontFamily: SERIF, fontSize: { xs: 34, md: 44 }, fontWeight: 400, lineHeight: 1.1 }}>
+              {product.name}
+            </Typography>
+
+            <Box sx={{ mt: 2, display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 1.75 }}>
+              <Typography sx={{ color: COLORS.heading, fontFamily: SANS, fontSize: 28, fontWeight: 500 }}>{money(price)}</Typography>
+              {discount > 0 && <>
+                <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 17, textDecoration: "line-through" }}>{money(compareAtPrice)}</Typography>
+                <Box sx={{ px: 1.5, py: 0.5, bgcolor: COLORS.maroon, color: "#FFFFFF", fontFamily: SANS, fontSize: 14, fontWeight: 600 }}>
+                  {discount}% off
                 </Box>
-              )}
+              </>}
+            </Box>
+            <Typography sx={{ mt: 1.25, color: COLORS.body, fontFamily: SANS, fontSize: 14 }}>
+              Inclusive of all taxes. Shipping shown at checkout.
+            </Typography>
 
-              <Box sx={{ position: "relative", flex: 1, aspectRatio: "9 / 16", maxHeight: 692, borderRadius: "22px", overflow: "hidden", bgcolor: "#e4ddd0", boxShadow: "0 10px 30px rgba(60,40,10,0.18)" }}>
-                {images[imgIndex] && (
-                  <Box component="img" src={images[imgIndex]} alt={product.name} sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                )}
-
-                <Box sx={{ position: "absolute", top: 20, left: 20, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "10px" }}>
-                  {product.is_bestseller && (
-                    <Box sx={{ px: "14px", height: 30, display: "inline-flex", alignItems: "center", borderRadius: "999px", bgcolor: "rgba(155,28,44,0.92)", color: "#fff", fontFamily: FONT, fontSize: 14.5, fontWeight: 700 }}>Bestseller</Box>
-                  )}
-                  {stock > 0 && stock <= 5 && (
-                    <Box sx={{ px: "14px", height: 30, display: "inline-flex", alignItems: "center", borderRadius: "999px", bgcolor: "#c9a96a", color: "#fff", fontFamily: FONT, fontSize: 14.5, fontWeight: 700 }}>Limited Stock</Box>
-                  )}
-                </Box>
-
-                <Box
-                  component="button"
-                  type="button"
-                  onClick={() => setWished((w) => !w)}
-                  aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
-                  aria-pressed={wished}
-                  sx={{ ...roundBtn, position: "absolute", top: 20, right: 20, width: 46, height: 46, bgcolor: "rgba(255,255,255,0.92)", "&:hover": { bgcolor: "#fff" } }}
-                >
-                  <HeartIcon filled={wished} />
-                </Box>
-
-                {images.length > 1 && (
-                  <>
-                    <Box component="button" type="button" onClick={() => next(-1)} aria-label="Previous image" sx={{ ...roundBtn, position: "absolute", left: 16, bottom: 34, bgcolor: "rgba(255,255,255,0.75)", "&:hover": { bgcolor: "#fff" } }}>
-                      <ChevronLeft />
-                    </Box>
-                    <Box component="button" type="button" onClick={() => next(1)} aria-label="Next image" sx={{ ...roundBtn, position: "absolute", right: 16, bottom: 34, bgcolor: "rgba(226,222,228,0.85)", "&:hover": { bgcolor: "#fff" } }}>
-                      <ChevronRight />
-                    </Box>
-                  </>
-                )}
-              </Box>
+            <Box sx={{ mt: 2.5, display: "flex", alignItems: "center", gap: 0.5, color: COLORS.green }}>
+              {stock > 0 && <CheckIcon aria-hidden="true" sx={{ fontSize: 16 }} />}
+              <Typography sx={{ fontFamily: SANS, fontSize: 14, fontWeight: 400, letterSpacing: "0.15em", textTransform: "uppercase" }}>
+                {stock > 0 ? `In stock · ${stock} available` : "Out of stock"}
+              </Typography>
             </Box>
 
-            {/* ---------- info ---------- */}
-            <Box>
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2, flexWrap: "wrap", mt: "8px" }}>
-                <Typography sx={{ fontFamily: FONT, fontSize: 15, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD_LIGHT }}>
-                  {categoryName}
-                </Typography>
-                {rating > 0 && reviewCount > 0 && <Box sx={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Box sx={{ display: "flex", gap: "2px" }} aria-label={`Rated ${rating} out of 5`}>
-                    {[1, 2, 3, 4, 5].map((n) => <StarIcon key={n} filled={n <= Math.floor(rating)} />)}
-                  </Box>
-                  <Typography sx={{ fontFamily: FONT, fontSize: 15, color: BODY, fontWeight: 500 }}>
-                    {rating.toFixed(1)} <Box component="span" sx={{ color: MUTED, fontWeight: 400 }}>({reviewCount} reviews)</Box>
-                  </Typography>
-                </Box>}
-              </Box>
-
-              <Typography component="h1" sx={{ fontFamily: SERIF, fontSize: { xs: 34, md: 46 }, fontWeight: 700, color: INK, lineHeight: 1.2, mt: "10px" }}>
-                {product.name}
-              </Typography>
-              <Typography sx={{ fontFamily: FONT, fontSize: 17, color: "#7d766b", mt: "8px" }}>
-                {[product.sku && `SKU: ${product.sku}`, product.material].filter(Boolean).join(" · ")}
-              </Typography>
-
-              {/* price */}
-              <Box sx={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap", mt: "28px" }}>
-                <Typography sx={{ fontFamily: SERIF, fontSize: { xs: 34, md: 42 }, fontWeight: 700, color: MAROON, lineHeight: 1.1 }}>{inr(price)}</Typography>
-                {off > 0 && (
-                  <>
-                    <Typography sx={{ fontFamily: FONT, fontSize: 24, color: "#a8a29e", textDecoration: "line-through" }}>{inr(original)}</Typography>
-                    <Box sx={{ px: "14px", height: 32, display: "inline-flex", alignItems: "center", borderRadius: "999px", bgcolor: "#d9f4e6", color: "#059669", fontFamily: FONT, fontSize: 17, fontWeight: 700 }}>{off}% off</Box>
-                  </>
-                )}
-              </Box>
-              <Typography sx={{ fontFamily: FONT, fontSize: 15, color: "#a09a90", mt: "8px" }}>Inclusive of all taxes · Free insured shipping</Typography>
-
-              {/* colour */}
-              <Typography sx={{ fontFamily: FONT, fontSize: 17, color: BODY, mt: "30px" }}>
-                <Box component="span" sx={{ fontWeight: 700, color: "#292524" }}>Colour:</Box> {color}
-              </Typography>
-              <Box sx={{ display: "flex", gap: "14px", mt: "14px" }} role="radiogroup" aria-label="Colour">
-                {swatches.map((s) => {
-                  const active = s.name === color;
-                  return (
-                    <Box
-                      key={s.name}
-                      component="button"
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      aria-label={s.name}
-                      title={s.name}
-                      onClick={() => setColor(s.name)}
-                      sx={{
-                        width: 38, height: 38, p: "3px", borderRadius: "50%", bgcolor: "transparent", cursor: "pointer",
-                        border: `2px solid ${active ? GOLD : "transparent"}`, "&:hover": { borderColor: active ? GOLD : "#d9cfb9" },
-                      }}
-                    >
-                      <Box sx={{ width: "100%", height: "100%", borderRadius: "50%", bgcolor: s.hex }} />
-                    </Box>
-                  );
-                })}
-              </Box>
-
-              {/* length */}
-              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: "30px" }}>
-                <Typography sx={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, color: "#292524" }}>Length:</Typography>
-                <Box component="a" href="/size-guide" sx={{ fontFamily: FONT, fontSize: 16, color: GOLD_LIGHT, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}>Size guide →</Box>
-              </Box>
-              <Box sx={{ display: "flex", gap: "12px", flexWrap: "wrap", mt: "14px" }} role="radiogroup" aria-label="Length">
-                {lengths.map((l) => {
-                  const active = l === length;
-                  return (
-                    <Box
-                      key={l}
-                      component="button"
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setLength(l)}
-                      sx={{
-                        height: 42, px: "20px", borderRadius: "10px", cursor: "pointer", fontFamily: FONT, fontSize: 16, fontWeight: active ? 500 : 400,
-                        color: active ? "#8a6420" : BODY, bgcolor: active ? "#fdf5e6" : "rgba(255,255,255,0.35)",
-                        border: `1px solid ${active ? "#d9b56b" : BORDER}`, "&:hover": { borderColor: "#d9b56b" },
-                      }}
-                    >
-                      {l}
-                    </Box>
-                  );
-                })}
-              </Box>
-
-              {/* quantity / add to cart / share */}
-              <Box sx={{ display: "flex", gap: "16px", mt: "32px" }}>
-                <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: 152, height: 54, px: "10px", border: `1px solid ${BORDER}`, borderRadius: "10px", bgcolor: "rgba(255,255,255,0.35)", flexShrink: 0 }}>
-                  <Box component="button" type="button" aria-label="Decrease quantity" onClick={() => setQty((q) => Math.max(1, q - 1))} sx={{ width: 34, height: 34, border: 0, bgcolor: "transparent", cursor: "pointer", color: BODY, display: "grid", placeItems: "center" }}><MinusIcon /></Box>
-                  <Typography sx={{ fontFamily: FONT, fontSize: 17, fontWeight: 600, color: INK }} aria-live="polite">{qty}</Typography>
-                  <Box component="button" type="button" aria-label="Increase quantity" onClick={() => setQty((q) => Math.min(stock > 0 ? stock : 1, q + 1))} sx={{ width: 34, height: 34, border: 0, bgcolor: "transparent", cursor: "pointer", color: BODY, display: "grid", placeItems: "center" }}><PlusIcon /></Box>
-                </Box>
-                <Box
-                  component="button"
+            <Box sx={{ mt: 4, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 2.5 }}>
+              <Box sx={{ width: 162, height: 56, flex: "0 0 162px", display: "grid", gridTemplateColumns: "repeat(3, 1fr)", border: `1px solid ${COLORS.divider}` }}>
+                <Button
                   type="button"
-                  onClick={addToCart}
-                  disabled={stock <= 0}
-                  sx={{
-                    flex: 1, height: 54, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "10px", border: 0, borderRadius: "10px",
-                    bgcolor: MAROON, color: "#fff", fontFamily: FONT, fontSize: 18, fontWeight: 700, cursor: "pointer",
-                    "&:hover": { bgcolor: "#570c1b" }, "&:disabled": { opacity: 0.55, cursor: "not-allowed" },
-                  }}
+                  aria-label="Decrease quantity"
+                  disabled={!canAdd || quantity <= 1}
+                  onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                  sx={{ minWidth: 0, p: 0, color: COLORS.heading, borderRadius: 0, "&:hover": { bgcolor: "transparent", color: COLORS.maroon }, "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: -2 } }}
                 >
-                  <CartIcon /> {stock <= 0 ? "Out of Stock" : "Add to Cart"}
-                </Box>
-                <Box component="button" type="button" onClick={share} aria-label="Share" sx={{ width: 54, height: 54, flexShrink: 0, border: `1px solid ${BORDER}`, borderRadius: "10px", bgcolor: "rgba(255,255,255,0.35)", color: BODY, cursor: "pointer", display: "grid", placeItems: "center", "&:hover": { bgcolor: "#fff" } }}>
-                  <ShareIcon />
-                </Box>
+                  <RemoveIcon sx={{ fontSize: 16, strokeWidth: 1 }} />
+                </Button>
+                <Typography aria-live="polite" aria-atomic="true" sx={{ display: "grid", placeItems: "center", fontFamily: SANS, fontSize: 16, fontVariantNumeric: "tabular-nums" }}>
+                  {quantity}
+                </Typography>
+                <Button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={!canAdd || quantity >= stock}
+                  onClick={() => setQuantity((current) => Math.min(stock, current + 1))}
+                  sx={{ minWidth: 0, p: 0, color: COLORS.heading, borderRadius: 0, "&:hover": { bgcolor: "transparent", color: COLORS.maroon }, "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: -2 } }}
+                >
+                  <AddIcon sx={{ fontSize: 16, strokeWidth: 1 }} />
+                </Button>
               </Box>
+              {stock > 0 && <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 14 }}>
+                Only {stock} in this weave
+              </Typography>}
+            </Box>
 
-              <Box
-                component="button"
+            <Button
+              type="button"
+              variant="contained"
+              disabled={!canAdd || cartBusy}
+              onClick={() => purchase(false)}
+              sx={{
+                mt: 4,
+                width: "100%",
+                height: 60,
+                bgcolor: COLORS.maroon,
+                color: "#FFFFFF",
+                borderRadius: 0,
+                fontFamily: SANS,
+                fontSize: 17,
+                fontWeight: 500,
+                textTransform: "none",
+                "&:hover": { bgcolor: COLORS.maroon, opacity: 0.92 },
+                "&:disabled": { bgcolor: "#B7AEA8", color: "#FFFFFF" },
+                "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 3 },
+              }}
+            >
+              {cartBusy ? "Adding…" : "Add to bag"}
+            </Button>
+
+            <Box sx={{ mt: 2, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 2 }}>
+              <Button
                 type="button"
-                onClick={buyNow}
-                disabled={stock <= 0}
+                disabled={!canAdd || cartBusy}
+                onClick={() => purchase(true)}
                 sx={{
-                  width: "100%", height: 56, mt: "16px", bgcolor: "transparent", color: MAROON, border: `2px solid ${MAROON}`, borderRadius: "10px",
-                  fontFamily: FONT, fontSize: 18, fontWeight: 700, cursor: "pointer",
-                  "&:hover": { bgcolor: "rgba(107,15,34,0.06)" }, "&:disabled": { opacity: 0.55, cursor: "not-allowed" },
+                  height: 60,
+                  border: `1px solid ${COLORS.maroon}`,
+                  borderRadius: 0,
+                  bgcolor: "transparent",
+                  color: COLORS.maroon,
+                  fontFamily: SANS,
+                  fontSize: 17,
+                  fontWeight: 500,
+                  textTransform: "none",
+                  "&:hover": { bgcolor: "rgba(92,10,20,0.06)" },
+                  "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 3 },
                 }}
               >
-                Buy Now
-              </Box>
-
-              {/* trust badges */}
-              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px", mt: "26px" }}>
-                {trustItems.map((t) => (
-                  <Box key={t.text} sx={{ bgcolor: "#fff", borderRadius: "14px", boxShadow: "0 1px 2px rgba(60,40,10,0.05)", p: "18px 10px", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", textAlign: "center", color: GOLD_LIGHT }}>
-                    {t.icon}
-                    <Typography sx={{ fontFamily: FONT, fontSize: 15, color: "#6b655c", lineHeight: 1.3, maxWidth: 120 }}>{t.text}</Typography>
-                  </Box>
-                ))}
-              </Box>
-
-              {/* tabs */}
-              <Box sx={{ borderTop: `1px solid ${BORDER}`, mt: "30px", pt: "34px" }}>
-                <Box role="tablist" sx={{ display: "flex", gap: "14px", borderBottom: `1px solid ${BORDER}` }}>
-                  {tabs.map((t) => {
-                    const active = tab === t.key;
-                    return (
-                      <Box
-                        key={t.key}
-                        component="button"
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setTab(t.key)}
-                        sx={{
-                          px: "20px", pb: "14px", bgcolor: "transparent", border: 0, cursor: "pointer", fontFamily: FONT, fontSize: 18, fontWeight: 500,
-                          color: active ? GOLD : BODY, borderBottom: `2px solid ${active ? GOLD : "transparent"}`, mb: "-1px", "&:hover": { color: GOLD },
-                        }}
-                      >
-                        {t.label}
-                      </Box>
-                    );
-                  })}
-                </Box>
-
-                <Box role="tabpanel" sx={{ pt: "22px" }}>
-                  {tab === "description" && (
-                    paragraphs.length
-                      ? paragraphs.map((para, i) => (
-                          <Typography key={i} sx={{ fontFamily: FONT, fontSize: 18, lineHeight: 1.6, color: BODY, mb: "16px" }}>{para}</Typography>
-                        ))
-                      : <Typography sx={{ fontFamily: FONT, fontSize: 18, color: MUTED }}>No description available.</Typography>
-                  )}
-
-                  {tab === "specs" && (
-                    <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "160px 1fr", rowGap: "14px", fontFamily: FONT, fontSize: 17 }}>
-                      {specs.map(([k, v]) => (
-                        <Box key={k} sx={{ display: "contents" }}>
-                          <Box component="dt" sx={{ color: MUTED }}>{k}</Box>
-                          <Box component="dd" sx={{ m: 0, color: INK, fontWeight: 500 }}>{v}</Box>
-                        </Box>
-                      ))}
-                      {!specs.length && <Typography sx={{ gridColumn: "1 / -1", color: MUTED }}>No specifications listed.</Typography>}
-                    </Box>
-                  )}
-
-                  {tab === "reviews" && (
-                    <Typography sx={{ fontFamily: FONT, fontSize: 18, color: BODY }}>
-                      {reviewCount ? `Rated ${rating.toFixed(1)} out of 5 from ${reviewCount} customer reviews.` : "No reviews yet."}
-                    </Typography>
-                  )}
-                </Box>
+                Buy now
+              </Button>
+              <Box sx={{ height: 60, border: `1px solid ${COLORS.divider}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 1.25 }}>
+                <IconButton
+                  type="button"
+                  aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+                  aria-pressed={wished}
+                  disabled={updatingWishlist}
+                  onClick={toggleWishlist}
+                  sx={{
+                    width: 34,
+                    height: 34,
+                    bgcolor: "#F3EEE8",
+                    color: wished ? COLORS.maroon : COLORS.heading,
+                    "&:hover": { bgcolor: "#F3EEE8" },
+                    "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
+                  }}
+                >
+                  {wished ? <FavoriteIcon sx={{ fontSize: 18 }} /> : <FavoriteBorderIcon sx={{ fontSize: 18 }} />}
+                </IconButton>
+                <Button
+                  type="button"
+                  onClick={shareProduct}
+                  startIcon={<ShareOutlinedIcon sx={{ fontSize: 18 }} />}
+                  sx={{
+                    minWidth: 0,
+                    p: 0,
+                    color: COLORS.share,
+                    borderRadius: 0,
+                    fontFamily: SANS,
+                    fontSize: 14,
+                    fontWeight: 400,
+                    letterSpacing: "0.15em",
+                    "&:hover": { bgcolor: "transparent", opacity: 0.75 },
+                    "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
+                  }}
+                >
+                  Share
+                </Button>
               </Box>
             </Box>
+
+            {(shippingPolicy || whatsappDigits) && <Box sx={{ mt: 3.75, p: { xs: 2, sm: "20px 22px" }, border: `1px solid ${COLORS.divider}`, bgcolor: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", gap: 2 }}>
+              <LocalShippingOutlinedIcon aria-hidden="true" sx={{ flex: "0 0 auto", color: COLORS.share, fontSize: 20 }} />
+              <Box>
+                {shippingPolicy && <Typography sx={{ color: COLORS.body, fontFamily: SANS, fontSize: 15, lineHeight: 1.5 }}>
+                  {shippingPolicy}
+                </Typography>}
+                {whatsappDigits && <Typography component="a" href={`https://wa.me/${whatsappDigits}`} target="_blank" rel="noreferrer" sx={{ display: "inline-block", mt: shippingPolicy ? 1 : 0, color: COLORS.maroon, fontFamily: SANS, fontSize: 14, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}>
+                  WhatsApp: {whatsappNumber}
+                </Typography>}
+              </Box>
+            </Box>}
+
+            <ProductAccordion product={product} expandedPanel={expandedPanel} onChange={setExpandedPanel} />
           </Box>
         </Box>
+
+        {relatedProducts.length > 0 && <Box sx={{ mt: { xs: 6, md: 10 }, pt: { xs: 5, md: 9 }, borderTop: `1px solid ${COLORS.divider}` }}>
+          <Typography component="h2" sx={{ color: COLORS.heading, fontFamily: SERIF, fontSize: 32, fontWeight: 400, lineHeight: 1.1 }}>
+            From the same collection
+          </Typography>
+          <Box sx={{ mt: 5, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 309px))" }, gap: { xs: 2, md: 3 } }}>
+            {relatedProducts.map((item) => {
+              const saved = wishlistIds.includes(String(item.id));
+              const updating = updatingWishlistIds.includes(String(item.id));
+              const eyebrow = item.fabric || item.material || item.category_name || "";
+              return (
+                <CollectionCard
+                  key={item.id}
+                  item={item}
+                  saved={saved}
+                  updating={updating}
+                  onToggle={() => toggleWishlist(item)}
+                  eyebrow={eyebrow}
+                />
+              );
+            })}
+          </Box>
+        </Box>}
+        </Box>
+      <Snackbar open={Boolean(toast)} autoHideDuration={2800} onClose={() => setToast("")} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
+        <Alert
+          severity={["Added to bag", "Product link copied", "Saved to wishlist", "Removed from wishlist"].includes(toast) ? "success" : "error"}
+          onClose={() => setToast("")}
+          sx={{ borderRadius: 0, boxShadow: "none" }}
+        >
+          {toast}
+        </Alert>
+      </Snackbar>
       </Box>
       <Footer />
-
-      <Snackbar open={Boolean(toast)} autoHideDuration={2500} onClose={() => setToast("")} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-        <Alert severity={toast === "Added to cart" || toast === "Link copied" ? "success" : "error"} onClose={() => setToast("")} sx={{ width: "100%" }}>{toast}</Alert>
-      </Snackbar>
     </>
   );
 }

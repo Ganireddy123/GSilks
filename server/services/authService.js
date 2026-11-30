@@ -40,7 +40,7 @@ const AuthService = () => {
         [normalizedName, normalizedEmail, passwordHash, 'CUSTOMER', 1]
       );
       const rows = await db.query(
-        'SELECT id, name, email, role, phone, is_active, created_at, updated_at FROM users WHERE id = ? LIMIT 1',
+        'SELECT id, name, email, role, phone, is_active, can_order, created_at, updated_at FROM users WHERE id = ? LIMIT 1',
         [result.insertId]
       );
       const user = rows[0];
@@ -62,7 +62,7 @@ const AuthService = () => {
 
     const normalizedEmail = String(email).trim().toLowerCase();
     const rows = await db.query(
-      'SELECT id, name, email, password_hash, role, phone, is_active, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
+      'SELECT id, name, email, password_hash, role, phone, is_active, can_order, created_at, updated_at FROM users WHERE email = ? LIMIT 1',
       [normalizedEmail]
     );
 
@@ -82,7 +82,7 @@ const AuthService = () => {
 
   const getCurrentUser = async (DATA) => {
     const rows = await db.query(
-      'SELECT id, name, email, role, phone, is_active, created_at, updated_at FROM users WHERE id = ? LIMIT 1',
+      'SELECT id, name, email, role, phone, is_active, can_order, created_at, updated_at FROM users WHERE id = ? LIMIT 1',
       [DATA.id]
     );
     if (!rows.length) {

@@ -48,4 +48,25 @@ uploadMiddleware.singleProductImage = (req, res, next) => {
   });
 };
 
+uploadMiddleware.productImages = (req, res, next) => {
+  uploadMiddleware.fields([
+    { name: 'images', maxCount: 6 },
+    { name: 'image', maxCount: 1 }
+  ])(req, res, (error) => {
+    if (error) return next(error);
+    req.productImageFiles = [
+      ...(req.files?.images || []),
+      ...(req.files?.image || [])
+    ];
+    if (req.productImageFiles.length > 6) {
+      return next(new ApiError(400, 'A product can have up to 6 images.'));
+    }
+    return next();
+  });
+};
+
+uploadMiddleware.categoryImage = (req, res, next) => {
+  uploadMiddleware.single('image')(req, res, next);
+};
+
 module.exports = uploadMiddleware;

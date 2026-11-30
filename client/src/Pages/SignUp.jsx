@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useDispatch } from "react-redux";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Grid from "@mui/material/Grid";
 import Typography from "@mui/material/Typography";
 import TextField from "@mui/material/TextField";
 import Button from "@mui/material/Button";
@@ -16,6 +15,7 @@ import Divider from "@mui/material/Divider";
 import Alert from "@mui/material/Alert";
 import AppAPI from "../API";
 import { setSession } from "../State/slices/authSlice";
+import heroImage from "../assets/hero.png";
 
 const COLORS = {
   bg: "#F7F3EC",
@@ -35,6 +35,7 @@ const headingFont = "var(--font-heading, Georgia, 'Times New Roman', serif)";
 
 export default function SignUp() {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
 
   const [form, setForm] = useState({
@@ -45,6 +46,7 @@ export default function SignUp() {
     agree: false,
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -86,7 +88,9 @@ export default function SignUp() {
           const session = result.data;
           if (!session?.token || !session?.user) throw new Error(result.message || "Registration failed.");
           dispatch(setSession(session));
-          navigate("/");
+          const from = location.state?.from;
+          const returnTo = from ? `${from.pathname || "/"}${from.search || ""}${from.hash || ""}` : "/";
+          navigate(returnTo, { replace: true });
         })
         .catch((err) => setError(err?.message || "Something went wrong. Please try again."))
         .finally(() => setSubmitting(false));
@@ -98,13 +102,9 @@ export default function SignUp() {
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: COLORS.bg }}>
-      <Grid container sx={{ minHeight: "100vh" }}>
+      <Box sx={{ minHeight: "100vh", display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 5fr) minmax(0, 7fr)" } }}>
         {/* Left branded panel */}
-        <Grid
-          item
-          xs={false}
-          md={5}
-          sx={{
+        <Box sx={{
             display: { xs: "none", md: "flex" },
             flexDirection: "column",
             justifyContent: "space-between",
@@ -117,7 +117,7 @@ export default function SignUp() {
         >
           <Box
             component="img"
-            src="https://placehold.co/900x1200/2A0A10/3A0F17?text=+"
+            src={heroImage}
             alt=""
             aria-hidden="true"
             sx={{
@@ -133,8 +133,7 @@ export default function SignUp() {
             sx={{
               position: "absolute",
               inset: 0,
-              background:
-                "linear-gradient(180deg, rgba(58,15,23,0.75) 0%, rgba(58,15,23,0.92) 100%)",
+              backgroundColor: "rgba(58,15,23,0.52)",
             }}
           />
 
@@ -179,14 +178,10 @@ export default function SignUp() {
           </Box>
 
           <Box sx={{ position: "relative", zIndex: 1 }} />
-        </Grid>
+        </Box>
 
         {/* Right form panel */}
-        <Grid
-          item
-          xs={12}
-          md={7}
-          sx={{
+        <Box sx={{
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -245,6 +240,7 @@ export default function SignUp() {
               <Box
                 component={RouterLink}
                 to="/login"
+                state={location.state}
                 sx={{ color: COLORS.maroon, fontWeight: 600, textDecoration: "none" }}
               >
                 Sign in
@@ -257,10 +253,12 @@ export default function SignUp() {
               </Alert>
             )}
 
-            <Box component="form" onSubmit={handleSubmit} noValidate>
+            <Box component="form" onSubmit={handleSubmit}>
               <TextField
                 label="Full name"
                 fullWidth
+                required
+                autoComplete="name"
                 value={form.fullName}
                 onChange={handleChange("fullName")}
                 sx={{ mb: 2.5 }}
@@ -270,6 +268,8 @@ export default function SignUp() {
                 label="Email address"
                 type="email"
                 fullWidth
+                required
+                autoComplete="email"
                 value={form.email}
                 onChange={handleChange("email")}
                 sx={{ mb: 2.5 }}
@@ -279,14 +279,14 @@ export default function SignUp() {
                 label="Password"
                 type={showPassword ? "text" : "password"}
                 fullWidth
-                value={form.password}
-                onChange={handleChange("password")}
-                helperText="At least 8 characters"
-                InputProps={{
-                  endAdornment: (
+                required
+                autoComplete="new-password"
+                slotProps={{
+                  htmlInput: { minLength: 8 },
+                  input: { endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
-                        onClick={() => setShowPassword((s) => !s)}
+                        onClick={() => setShowPassword((visible) => !visible)}
                         edge="end"
                         size="small"
                         aria-label={showPassword ? "Hide password" : "Show password"}
@@ -294,19 +294,42 @@ export default function SignUp() {
                         {showPassword ? <VisibilityOff /> : <Visibility />}
                       </IconButton>
                     </InputAdornment>
-                  ),
+                  ) },
                 }}
+                value={form.password}
+                onChange={handleChange("password")}
+                helperText="At least 8 characters"
                 sx={{ mb: 2.5 }}
               />
 
               <TextField
                 label="Confirm password"
-                type={showPassword ? "text" : "password"}
+                type={showConfirmPassword ? "text" : "password"}
                 fullWidth
+                required
+                autoComplete="new-password"
                 value={form.confirmPassword}
                 onChange={handleChange("confirmPassword")}
+                slotProps={{
+                  input: { endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowConfirmPassword((visible) => !visible)}
+                        edge="end"
+                        size="small"
+                        aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}
+                      >
+                        {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                      </IconButton>
+                    </InputAdornment>
+                  ) },
+                }}
                 sx={{ mb: 2.5 }}
               />
+
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Email verification is not configured. Your account is available immediately after sign-up.
+              </Alert>
 
               <FormControlLabel
                 sx={{ mb: 2, alignItems: "flex-start" }}
@@ -324,7 +347,7 @@ export default function SignUp() {
                       Terms
                     </Box>{" "}
                     and{" "}
-                    <Box component={RouterLink} to="/privacy" sx={{ color: COLORS.maroon }}>
+                    <Box component={RouterLink} to="/privacy-policy" sx={{ color: COLORS.maroon }}>
                       Privacy Policy
                     </Box>
                   </Typography>
@@ -361,6 +384,7 @@ export default function SignUp() {
               <Button
                 fullWidth
                 variant="outlined"
+                disabled
                 sx={{
                   borderColor: COLORS.border,
                   color: COLORS.ink,
@@ -373,10 +397,13 @@ export default function SignUp() {
               >
                 Continue with Google
               </Button>
+              <Typography sx={{ mt: 1.5, fontSize: 12.5, color: COLORS.inkMuted, textAlign: "center" }}>
+                Google sign-in is unavailable until the store configures an OAuth provider.
+              </Typography>
             </Box>
           </Box>
-        </Grid>
-      </Grid>
+        </Box>
+      </Box>
     </Box>
   );
 }

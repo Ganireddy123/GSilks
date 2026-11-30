@@ -45,6 +45,16 @@ const updateUserStatus = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, 'User status updated successfully.', { user });
 });
 
+const updateOrderRestriction = asyncHandler(async (req, res) => {
+  const service = UserService();
+  const user = await service.updateOrderRestriction({
+    adminId: req.user.id,
+    userId: req.params.id,
+    canOrder: req.body.can_order
+  });
+  return sendSuccess(res, 200, 'Customer ordering access updated successfully.', { user });
+});
+
 module.exports = {
   getAllUsers,
   getUserById,
@@ -52,5 +62,6 @@ module.exports = {
   getProfile,
   updateProfile,
   changePassword,
-  updateUserStatus
+  updateUserStatus,
+  updateOrderRestriction
 };

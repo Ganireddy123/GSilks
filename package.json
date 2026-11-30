@@ -1,6 +1,10 @@
 {
   "dependencies": {
     "@mui/icons-material": "^9.4.0",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.4",
+    "stripe": "^23.2.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

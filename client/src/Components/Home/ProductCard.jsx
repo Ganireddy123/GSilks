@@ -14,6 +14,7 @@ import { setCart } from "../../State/slices/cartSlice";
 import { setProducts, setProductsError, setProductsLoading } from "../../State/slices/productsSlice";
 import { resolveAssetUrl } from "../../API";
 import AppAPI from "../../API";
+import { usePageRefresh } from "../PageRefreshContext";
 
 const COLORS = {
   bg: "#F6F2EA",
@@ -23,46 +24,6 @@ const COLORS = {
   ink: "#2B2620",
   green: "#2E7D4F",
 };
-
-const FALLBACK_PRODUCTS = [
-  {
-    category: "BANARASI SILK",
-    name: "Emerald Banarasi Buti",
-    price: 21900,
-    originalPrice: 24500,
-    discount: "11% OFF",
-    inStock: true,
-    // TODO: replace with your real product photo
-    image: "https://placehold.co/500x560/1F3A2E/F7F0E4?text=Emerald+Banarasi",
-  },
-  {
-    category: "SOFT SILK",
-    name: "Blush Soft Silk",
-    price: 9800,
-    originalPrice: 11500,
-    discount: "15% OFF",
-    inStock: true,
-    image: "https://placehold.co/500x560/D9B8B0/F7F0E4?text=Blush+Soft+Silk",
-  },
-  {
-    category: "HANDLOOM SILK",
-    name: "Haldi Handloom Silk",
-    price: 12400,
-    originalPrice: 13800,
-    discount: "10% OFF",
-    inStock: true,
-    image: "https://placehold.co/500x560/C99A2E/F7F0E4?text=Haldi+Handloom",
-  },
-  {
-    category: "BRIDAL SILK",
-    name: "Ruby Bridal Zari Silk",
-    price: 28900,
-    originalPrice: 32500,
-    discount: "11% OFF",
-    inStock: true,
-    image: "https://placehold.co/500x560/7A1F2B/F7F0E4?text=Ruby+Bridal+Silk",
-  },
-];
 
 const formatINR = (n) => `\u20B9${n.toLocaleString("en-IN")}`;
 
@@ -75,14 +36,15 @@ export function ProductCard({ product }) {
   const category = product.category_name || product.category || "SILK SAREE";
   const name = product.name;
   const price = Number(product.price);
-  const originalPrice = Number(product.original_price || product.price);
+  const originalPrice = Number(product.compare_at_price || product.original_price || 0);
+  const hasDiscount = originalPrice > price;
   const discount = originalPrice > price
     ? `${Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF`
-    : "NEW ARRIVAL";
-  const inStock = Number(product.stock) > 0;
-  const image = product.image_url?.includes("images.example.com")
-    ? FALLBACK_PRODUCTS.find((item) => item.category.toLowerCase().includes(String(category).split(" ")[0].toLowerCase()))?.image || FALLBACK_PRODUCTS[0].image
-    : resolveAssetUrl(product.image_url || product.image) || FALLBACK_PRODUCTS[0].image;
+    : product.is_new_arrival ? "NEW ARRIVAL" : "";
+  const inStock = Number(product.stock_quantity ?? product.stock ?? 0) > 0;
+  const imageUrl = product.images?.[0] || product.image_url || product.image;
+  const image = imageUrl?.includes("example.com") ? "" : resolveAssetUrl(imageUrl);
+  const detailsPath = `/product/${encodeURIComponent(product.slug || product.id)}`;
 
   const handleAddToCart = () => {
     if (!isLoggedIn) {
@@ -105,22 +67,26 @@ export function ProductCard({ product }) {
     }
   };
 
+  const handleWishlist = () => {
+    if (!isLoggedIn) {
+      navigate("/login");
+      return;
+    }
+    AppAPI.addWishlistItem.post(undefined, { productId: product.id })
+      .then(() => setFeedback("Saved to wishlist"))
+      .catch((e) => setFeedback(e.message));
+  };
+
   return (
     <Box>
       {/* Image */}
-      <Box sx={{ position: "relative", height: { xs: 280, sm: 320, lg: 300 }, mb: 1.5 }}>
-        <Box
-          component="img"
-          src={image}
-          alt={name}
-          sx={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            bgcolor: "#fff",
-          }}
-        />
-        <Chip
+      <Box sx={{ position: "relative", aspectRatio: "3 / 4", mb: 1.5, overflow: "hidden", bgcolor: "#EEE9DF" }}>
+        <Box component={Link} to={detailsPath} aria-label={`View ${name}`} sx={{ position: "absolute", inset: 0 }}>
+          {image
+            ? <Box component="img" src={image} alt={name} loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover", transition: "transform 300ms ease", "&:hover": { transform: "scale(1.025)" } }} />
+            : <Box role="img" aria-label={`${name}: image unavailable`} sx={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "text.secondary" }}>Image unavailable</Box>}
+        </Box>
+        {discount && <Chip
           label={discount}
           size="small"
           sx={{
@@ -134,9 +100,10 @@ export function ProductCard({ product }) {
             letterSpacing: "0.05em",
             height: 24,
           }}
-        />
+        />}
         <IconButton
-          aria-label="Add to wishlist"
+          aria-label="Save to wishlist"
+          onClick={handleWishlist}
           sx={{
             position: "absolute",
             top: 10,
@@ -165,11 +132,15 @@ export function ProductCard({ product }) {
       </Typography>
 
       <Typography
+        component={Link}
+        to={detailsPath}
         sx={{
           fontFamily: "var(--font-heading, Georgia, 'Times New Roman', serif)",
           fontSize: { xs: 18, md: 19 },
           color: COLORS.maroonDark,
           mb: 1,
+          textDecoration: "none",
+          "&:hover": { textDecoration: "underline", textUnderlineOffset: "3px" },
         }}
       >
         {name}
@@ -179,7 +150,7 @@ export function ProductCard({ product }) {
         <Typography sx={{ fontSize: 16, fontWeight: 600, color: COLORS.ink }}>
           {formatINR(price)}
         </Typography>
-        <Typography
+        {hasDiscount && <Typography
           sx={{
             fontSize: 14,
             color: "text.secondary",
@@ -187,7 +158,7 @@ export function ProductCard({ product }) {
           }}
         >
           {formatINR(originalPrice)}
-        </Typography>
+        </Typography>}
       </Box>
 
       <Typography sx={{ fontSize: 13, color: COLORS.green, mb: 2 }}>
@@ -213,7 +184,7 @@ export function ProductCard({ product }) {
           {adding ? "Adding..." : inStock ? "Add to Cart" : "Out of Stock"}
         </Button>
         <Button
-          onClick={() => product.id && navigate(`/products/${product.id}`)}
+          onClick={() => product.id && navigate(detailsPath)}
           disabled={!product.id}
           variant="outlined"
           fullWidth
@@ -239,20 +210,21 @@ export function ProductCard({ product }) {
 }
 
 export default function NewArrivals() {
+  const refreshVersion = usePageRefresh();
   const dispatch = useDispatch();
   const items = useSelector((state) => state.products.items);
-  const products = items.length ? items : FALLBACK_PRODUCTS;
+  const products = items;
 
   useEffect(() => {
     dispatch(setProductsLoading(true));
     try {
-      AppAPI.getProducts.get({ limit: 12 })
+      AppAPI.getProducts.get({ limit: 12, isNewArrival: true })
         .then((result) => dispatch(setProducts(result.data)))
         .catch((e) => dispatch(setProductsError(e.message)));
     } catch (err) {
       dispatch(setProductsError(err.message));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshVersion]);
 
   return (
     <Box sx={{ bgcolor: COLORS.bg, py: { xs: 6, md: 8 }, px: { xs: 3, md: 6 } }}>
@@ -294,7 +266,7 @@ export default function NewArrivals() {
 
         <Box
           component={Link}
-          to="/products"
+          to="/shop"
           sx={{
             display: "flex",
             alignItems: "center",
@@ -305,7 +277,7 @@ export default function NewArrivals() {
             "&:hover": { opacity: 0.75 },
           }}
         >
-          Veiw All
+          View all
           <ArrowForwardIcon sx={{ fontSize: 18 }} />
         </Box>
       </Box>

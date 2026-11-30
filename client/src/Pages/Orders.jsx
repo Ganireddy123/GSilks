@@ -1,52 +1,106 @@
-import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import Navbar from "../Components/Home/NavBar";
-import Footer from "../Components/Home/Footer";
+import AccountPageShell, { AccountEmptyState } from "../Components/AccountPageShell";
+import { ACCOUNT_COLORS, ACCOUNT_SANS, ACCOUNT_SERIF } from "../Components/accountDesign";
 import { replaceOrder, setOrders, setOrdersError, setOrdersLoading } from "../State/slices/ordersSlice";
 import AppAPI from "../API";
+import { usePageRefresh } from "../Components/PageRefreshContext";
+
+const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+function formatDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    : "Date unavailable";
+}
 
 export default function Orders() {
+  const refreshVersion = usePageRefresh();
   const dispatch = useDispatch();
   const { items, loading, error } = useSelector((state) => state.orders);
-  useEffect(() => {
-    dispatch(setOrdersLoading(true));
-    try {
-      AppAPI.getMyOrders.get()
-        .then((result) => dispatch(setOrders(result.data?.orders || [])))
-        .catch((e) => dispatch(setOrdersError(e.message)));
-    } catch (err) {
-      dispatch(setOrdersError(err.message));
-    }
-  }, [dispatch]);
+  const [cancellingId, setCancellingId] = useState(null);
 
-  const cancelOrder = (id) => {
+  useEffect(() => {
+    let active = true;
     dispatch(setOrdersLoading(true));
+    AppAPI.getMyOrders.get()
+      .then((result) => {
+        if (active) dispatch(setOrders(result.data?.orders || []));
+      })
+      .catch((requestError) => {
+        if (active) dispatch(setOrdersError(requestError.message));
+      });
+    return () => { active = false; };
+  }, [dispatch, refreshVersion]);
+
+  const cancelOrder = async (id) => {
+    setCancellingId(id);
     try {
-      AppAPI.cancelOrder.put(undefined, { id })
-        .then((result) => dispatch(replaceOrder(result.data?.order)))
-        .catch((e) => dispatch(setOrdersError(e.message)));
-    } catch (err) {
-      dispatch(setOrdersError(err.message));
+      const result = await AppAPI.cancelOrder.put(undefined, { id });
+      if (result.data?.order) dispatch(replaceOrder(result.data.order));
+    } catch (requestError) {
+      dispatch(setOrdersError(requestError.message));
+    } finally {
+      setCancellingId(null);
     }
   };
 
-  return <>
-    <Navbar />
-    <Box sx={{ px: { xs: 3, md: 8 }, py: 6, bgcolor: "#F6F2EA", minHeight: "65vh" }}>
-      <Typography component="h1" sx={{ fontFamily: "var(--font-heading, Georgia, serif)", color: "#5C1620", fontSize: 36, mb: 3 }}>Your Orders</Typography>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      {loading && !items.length && <Typography>Loading orders...</Typography>}
-      {!loading && !items.length && <Typography>No orders yet.</Typography>}
-      {items.map((order) => <Box key={order.id} sx={{ py: 2.5, borderBottom: "1px solid #ddd", display: "flex", justifyContent: "space-between", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
-        <Box><Typography fontWeight={700}>{order.order_number}</Typography><Typography color="text.secondary">{new Date(order.created_at).toLocaleDateString()} · {order.order_status}</Typography><Typography>₹{Number(order.total_amount).toLocaleString("en-IN")}</Typography></Box>
-          <Box sx={{ display: "flex", gap: 1 }}><Button component={Link} to={`/orders/${order.id}`}>Details</Button>{!["CANCELLED", "DELIVERED", "SHIPPED"].includes(order.order_status) && order.payment_status !== "PAID" && <Button color="error" onClick={() => cancelOrder(order.id)}>Cancel order</Button>}</Box>
-      </Box>)}
-    </Box>
-    <Footer />
-  </>;
+  return (
+    <AccountPageShell
+      active="My orders"
+      title="My orders"
+      description="Every order you have placed with GSILKS."
+    >
+      {error && <Alert severity="error" sx={{ mb: 2, borderRadius: 0 }}>{error}</Alert>}
+      {loading && !items.length ? (
+        <Box role="status" sx={{ minHeight: 308, border: `1px dashed ${ACCOUNT_COLORS.border}`, display: "grid", placeItems: "center" }}>
+          <Typography sx={{ color: ACCOUNT_COLORS.body, fontFamily: ACCOUNT_SANS, fontSize: 16 }}>Loading your orders…</Typography>
+        </Box>
+      ) : !items.length ? (
+        <AccountEmptyState
+          title="No orders yet"
+          description="Your first saree is waiting in the catalogue."
+          action={{ label: "Browse sarees", to: "/shop" }}
+        />
+      ) : (
+        <Box sx={{ borderTop: `1px solid ${ACCOUNT_COLORS.border}` }}>
+          {items.map((order) => {
+            const canCancel = !["CANCELLED", "DELIVERED", "SHIPPED"].includes(order.order_status)
+              && order.payment_status !== "PAID";
+            return (
+              <Box key={order.id} sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2.5, flexWrap: "wrap", py: 2.5, borderBottom: `1px solid ${ACCOUNT_COLORS.border}` }}>
+                <Box>
+                  <Typography sx={{ color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SERIF, fontSize: 23, lineHeight: 1.2 }}>
+                    {order.order_number}
+                  </Typography>
+                  <Typography sx={{ mt: 0.75, color: ACCOUNT_COLORS.body, fontFamily: ACCOUNT_SANS, fontSize: 14 }}>
+                    {formatDate(order.created_at)} · {String(order.order_status || "Processing").toLocaleLowerCase().replace(/\b\w/g, (letter) => letter.toLocaleUpperCase())}
+                  </Typography>
+                  <Typography sx={{ mt: 0.5, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SANS, fontSize: 15, fontWeight: 500 }}>
+                    {money(order.total_amount)}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
+                  <Button component={RouterLink} to={`/orders/${order.id}`} variant="outlined" sx={{ minHeight: 42, borderRadius: 0, borderColor: ACCOUNT_COLORS.border, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SANS, textTransform: "none", "&:hover": { borderColor: ACCOUNT_COLORS.maroon, bgcolor: "transparent" } }}>
+                    View order
+                  </Button>
+                  {canCancel && (
+                    <Button disabled={cancellingId === order.id} onClick={() => cancelOrder(order.id)} sx={{ minHeight: 42, color: ACCOUNT_COLORS.maroon, fontFamily: ACCOUNT_SANS, textTransform: "none" }}>
+                      {cancellingId === order.id ? "Cancelling…" : "Cancel order"}
+                    </Button>
+                  )}
+                </Box>
+              </Box>
+            );
+          })}
+        </Box>
+      )}
+    </AccountPageShell>
+  );
 }

@@ -1,132 +1,54 @@
+import { useEffect, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
+import Button from "@mui/material/Button";
 import Grid from "@mui/material/Grid";
+import Typography from "@mui/material/Typography";
+import heroImage from "../../assets/hero.png";
+import AppAPI from "../../API";
+import { usePageRefresh } from "../PageRefreshContext";
 
-const COLORS = {
-  bg: "#F7F3EC",
-  maroon: "#7A1F2B",
-  gold: "#B98A3D",
-  ink: "#2B2620",
-  inkMuted: "rgba(43,38,32,0.7)",
-};
-
-const STATS = [
-  { value: "120+", label: "Weaver families" },
-  { value: "8", label: "Weaving clusters" },
-  { value: "100%", label: "Silk Mark certified" },
-];
+const storyCopy = "GSILKS works with weaving families across Kanchipuram, Varanasi and Karnataka. We buy in small numbers, pay for the loom before the season, and keep the weaver's name with the saree. What reaches you is a piece with a place and a person behind it.";
 
 export default function OurStory() {
+  const refreshVersion = usePageRefresh();
+  const [story, setStory] = useState(storyCopy);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    AppAPI.getStoreSettings.get()
+      .then((result) => {
+        const publishedStory = result.data?.settings?.brand_story;
+        if (active && publishedStory?.trim()) setStory(publishedStory.trim());
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      });
+    return () => { active = false; };
+  }, [refreshVersion]);
+
   return (
-    <Box id="about" sx={{ bgcolor: COLORS.bg, py: { xs: 6, md: 8 }, px: { xs: 3, md: 6 }, scrollMarginTop: 88 }}>
-      <Grid container spacing={{ xs: 4, md: 8 }} alignItems="center">
-        {/* Image */}
-        <Grid item xs={12} md={6}>
-          <Box
-            component="img"
-            // TODO: replace with your real weaver/loom photograph
-            src="https://placehold.co/700x820/3A2A22/D9BE6B?text=Weaver+at+Loom"
-            alt="Master weaver's hands working a silk saree on a traditional loom"
-            sx={{
-              width: "100%",
-              height: { xs: 320, sm: 460, md: 560 },
-              objectFit: "cover",
-              display: "block",
-            }}
-          />
+    <Box component="section" id="about" sx={{ bgcolor: "var(--color-maroon)", color: "var(--color-ivory)", py: { xs: 8, md: 12 }, scrollMarginTop: 80 }}>
+      <Grid className="gsilks-container" container spacing={{ xs: 4, lg: 6 }} sx={{ alignItems: "center" }}>
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Box component="img" src={heroImage} alt="Rich silk saree draped for a special occasion" loading="lazy" sx={{ display: "block", width: "100%", aspectRatio: "3 / 2", objectFit: "cover" }} />
         </Grid>
-
-        {/* Text content */}
-        <Grid item xs={12} md={6}>
-          <Typography
-            sx={{
-              fontSize: 12,
-              fontWeight: 700,
-              letterSpacing: "0.2em",
-              color: COLORS.gold,
-              mb: 2,
-            }}
-          >
-            OUR STORY
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Typography sx={{ mb: 1.5, color: "rgba(255,255,255,0.6)", fontSize: 11, letterSpacing: "0.28em", textTransform: "uppercase" }}>
+            Our story
           </Typography>
-
-          <Typography
-            component="h2"
-            sx={{
-              fontFamily: "var(--font-heading, Georgia, 'Times New Roman', serif)",
-              color: COLORS.maroon,
-              fontSize: { xs: 36, sm: 44, md: 52 },
-              lineHeight: 1.15,
-              mb: 3,
-            }}
-          >
-            Every thread carries a{" "}
-            <Box component="span" sx={{ fontStyle: "italic" }}>
-              lineage
-            </Box>
+          <Typography component="h2" sx={{ maxWidth: 520, mb: 2, color: "var(--color-ivory)", fontFamily: "var(--font-heading)", fontSize: { xs: 30, sm: 36 }, fontWeight: 300, lineHeight: 1.1 }}>
+            A saree begins long before the shop.
           </Typography>
-
-          <Typography
-            sx={{
-              color: COLORS.inkMuted,
-              fontSize: { xs: 15.5, md: 16.5 },
-              lineHeight: 1.75,
-              mb: 4,
-              maxWidth: 520,
-            }}
-          >
-            GSilks began with a simple belief — that the finest sarees should
-            come straight from the hands that weave them. We work directly
-            with master weavers in Kanchipuram, Varanasi, Dharmavaram and
-            Arani, paying fairly and preserving techniques centuries in the
-            making.
+          {error && <Alert severity="warning" sx={{ mb: 2 }}>{error}</Alert>}
+          <Typography sx={{ maxWidth: 550, mb: 3, color: "rgba(255,255,255,0.8)", fontSize: 14, lineHeight: 1.7, whiteSpace: "pre-wrap" }}>
+            {story}
           </Typography>
-
-          {/* Stats */}
-          <Grid container spacing={4} sx={{ mb: 4 }}>
-            {STATS.map((s) => (
-              <Grid item xs={4} key={s.label}>
-                <Typography
-                  sx={{
-                    fontFamily: "var(--font-heading, Georgia, 'Times New Roman', serif)",
-                    color: COLORS.maroon,
-                    fontSize: { xs: 26, md: 32 },
-                    lineHeight: 1.1,
-                    mb: 0.5,
-                  }}
-                >
-                  {s.value}
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: 13,
-                    color: COLORS.inkMuted,
-                  }}
-                >
-                  {s.label}
-                </Typography>
-              </Grid>
-            ))}
-          </Grid>
-
-          {/* CTA */}
-          <Box
-            component="a"
-            href="/#about"
-            sx={{
-              display: "inline-block",
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              color: COLORS.maroon,
-              textDecoration: "none",
-              borderBottom: `1px solid ${COLORS.maroon}`,
-              pb: 0.5,
-              "&:hover": { opacity: 0.75 },
-            }}
-          >
-            READ OUR STORY
-          </Box>
+          <Button component={RouterLink} to="/about" variant="outlined" sx={{ minHeight: 42, px: 2.5, borderRadius: 0, borderColor: "rgba(255,255,255,0.4)", color: "var(--color-ivory)", fontSize: 14, fontWeight: 400, "&:hover": { borderColor: "#fff", bgcolor: "rgba(255,255,255,0.1)" } }}>
+            Read our story
+          </Button>
         </Grid>
       </Grid>
     </Box>

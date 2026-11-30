@@ -38,6 +38,12 @@ const errorMiddleware = (err, req, res, next) => {
     errors = ['Foreign key constraint prevents deletion.'];
   }
 
+  if (err && ['ER_BAD_FIELD_ERROR', 'ER_NO_SUCH_TABLE'].includes(err.code)) {
+    statusCode = 503;
+    message = 'The database is missing schema updates required by this version of GSilks.';
+    errors = ['Back up the configured database, then apply database/migrate_storefront_features.sql before retrying.'];
+  }
+
   if (err && err.name === 'ValidationError') {
     statusCode = 400;
     message = 'Validation failed.';
@@ -74,7 +80,9 @@ const errorMiddleware = (err, req, res, next) => {
     errors = ['A request field had an invalid type.'];
   }
 
-  if (statusCode >= 500) {
+  const isMissingSchema = err
+    && ['ER_BAD_FIELD_ERROR', 'ER_NO_SUCH_TABLE'].includes(err.code);
+  if (statusCode >= 500 && !isMissingSchema) {
     message = err && err.exposeSafeMessage
       ? getSafeErrorMessage(err.message)
       : 'Something went wrong on the server.';

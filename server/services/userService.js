@@ -11,14 +11,22 @@ const sanitizeUser = (user) => {
 
 const getAllUsers = async (DATA = {}) => {
   const rows = await db.query(
-    'SELECT id, name, email, role, phone, is_active, created_at, updated_at FROM users ORDER BY created_at DESC'
+    `SELECT u.id, u.name, u.email, u.role, u.phone, u.is_active, u.can_order,
+            u.created_at, u.updated_at, COUNT(DISTINCT o.id) AS order_count,
+            COALESCE(SUM(CASE WHEN o.payment_status = 'PAID' THEN o.total_amount ELSE 0 END), 0) AS lifetime_paid
+     FROM users u LEFT JOIN orders o ON o.user_id = u.id
+     GROUP BY u.id ORDER BY u.created_at DESC`
   );
   return rows.map(sanitizeUser);
 };
 
 const getUserById = async (DATA) => {
   const rows = await db.query(
-    'SELECT id, name, email, role, phone, is_active, created_at, updated_at FROM users WHERE id = ? LIMIT 1',
+    `SELECT u.id, u.name, u.email, u.role, u.phone, u.is_active, u.can_order,
+            u.created_at, u.updated_at, COUNT(DISTINCT o.id) AS order_count,
+            COALESCE(SUM(CASE WHEN o.payment_status = 'PAID' THEN o.total_amount ELSE 0 END), 0) AS lifetime_paid
+     FROM users u LEFT JOIN orders o ON o.user_id = u.id
+     WHERE u.id = ? GROUP BY u.id LIMIT 1`,
     [DATA.id]
   );
 
@@ -138,6 +146,20 @@ const updateUserStatus = async (DATA) => {
   return await getUserById({ id: userId });
 };
 
+const updateOrderRestriction = async ({ adminId, userId, canOrder }) => {
+  const desired = canOrder === true || canOrder === 1 || canOrder === '1' || canOrder === 'true';
+  if (![true, false, 1, 0, '1', '0', 'true', 'false'].includes(canOrder)) {
+    throw new ApiError(400, 'can_order must be a boolean value.');
+  }
+  const rows = await db.query('SELECT id, role FROM users WHERE id = ? LIMIT 1', [userId]);
+  if (!rows.length) throw new ApiError(404, 'User not found.');
+  if (Number(adminId) === Number(userId) || rows[0].role === 'ADMIN') {
+    throw new ApiError(400, 'Administrator ordering access cannot be changed here.');
+  }
+  await db.query('UPDATE users SET can_order = ?, updated_at = NOW() WHERE id = ?', [desired ? 1 : 0, userId]);
+  return getUserById({ id: userId });
+};
+
 return {
   getAllUsers,
   getUserById,
@@ -145,7 +167,8 @@ return {
   getProfile,
   updateProfile,
   changePassword,
-  updateUserStatus
+  updateUserStatus,
+  updateOrderRestriction
 };
 };
 

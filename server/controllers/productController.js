@@ -10,6 +10,10 @@ const getAllProducts = asyncHandler(async (req, res) => {
     minPrice: req.query.minPrice,
     maxPrice: req.query.maxPrice,
     featured: req.query.featured,
+    isNewArrival: req.query.isNewArrival,
+    occasion: req.query.occasion,
+    color: req.query.color,
+    sort: req.query.sort,
     page: Number(req.query.page) || 1,
     limit: Number(req.query.limit) || 12,
     activeOnly: true
@@ -40,6 +44,10 @@ const searchProducts = asyncHandler(async (req, res) => {
     minPrice: req.query.minPrice,
     maxPrice: req.query.maxPrice,
     featured: req.query.featured,
+    isNewArrival: req.query.isNewArrival,
+    occasion: req.query.occasion,
+    color: req.query.color,
+    sort: req.query.sort,
     page: Number(req.query.page) || 1,
     limit: Number(req.query.limit) || 12,
     activeOnly: true
@@ -47,27 +55,45 @@ const searchProducts = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, 'Product search completed successfully.', result);
 });
 
-const resolveProductImageUrl = async (req, fallbackUrl = '') => {
-  if (req.file) {
-    return await uploadProductImage(req.file);
+const parseImages = (value, fallback = []) => {
+  if (Array.isArray(value)) return value.filter((image) => typeof image === 'string' && image.trim());
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) return parsed.filter((image) => typeof image === 'string' && image.trim());
+    } catch {
+      return [value.trim()];
+    }
   }
+  return fallback;
+};
 
-  if (typeof req.body.image_url === 'string') {
-    const trimmed = req.body.image_url.trim();
-    return trimmed || fallbackUrl;
+const resolveProductImages = async (req, existing = null) => {
+  const uploaded = await Promise.all((req.productImageFiles || (req.file ? [req.file] : [])).map(uploadProductImage));
+  const currentImages = existing?.images?.length ? existing.images : (existing?.image_url ? [existing.image_url] : []);
+  const incomingImages = parseImages(req.body.images, req.body.image_url ? [req.body.image_url] : currentImages);
+  const images = [...incomingImages, ...uploaded].filter((image, index, list) => list.indexOf(image) === index);
+  if (images.length > 6) {
+    const ApiError = require('../utils/ApiError');
+    throw new ApiError(400, 'A product can have up to 6 images.');
   }
-
-  return fallbackUrl;
+  return images;
 };
 
 const createProduct = asyncHandler(async (req, res) => {
+  const images = await resolveProductImages(req);
+  if (!images.length) {
+    const ApiError = require('../utils/ApiError');
+    throw new ApiError(400, 'At least one product image is required.');
+  }
   const service = ProductService();
   const product = await service.createProduct({
     ...req.body,
-    image_url: await resolveProductImageUrl(req, '')
+    images,
+    image_url: images[0]
   });
 
-  if (req.file) {
+  if (req.productImageFiles?.length || req.file) {
     console.log('PRODUCT IMAGE URL PERSISTED:', { operation: 'create', saved: Boolean(product.image_url) });
   }
   return sendSuccess(res, 201, 'Product created successfully.', { product });
@@ -75,14 +101,20 @@ const createProduct = asyncHandler(async (req, res) => {
 
 const updateProduct = asyncHandler(async (req, res) => {
   const existingProduct = await ProductService().getProductById({ id: req.params.id });
+  const images = await resolveProductImages(req, existingProduct);
+  if (!images.length) {
+    const ApiError = require('../utils/ApiError');
+    throw new ApiError(400, 'At least one product image is required.');
+  }
   const updatePayload = {
     ...req.body,
-    image_url: await resolveProductImageUrl(req, existingProduct.image_url || '')
+    images,
+    image_url: images[0]
   };
 
   const service = ProductService();
   const product = await service.updateProduct({ ...updatePayload, id: req.params.id });
-  if (req.file) {
+  if (req.productImageFiles?.length || req.file) {
     console.log('PRODUCT IMAGE URL PERSISTED:', { operation: 'update', saved: Boolean(product.image_url) });
   }
   return sendSuccess(res, 200, 'Product updated successfully.', { product });

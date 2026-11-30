@@ -1,4 +1,9 @@
-const hostname = import.meta.env.VITE_API_BASE_URL || "https://gsilks-backend.onrender.com";
+const configuredApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const defaultApiBaseUrl = import.meta.env.DEV
+  ? "http://localhost:10000/api"
+  : "https://gsilks-backend.onrender.com/api";
+const apiBaseUrl = configuredApiBaseUrl || defaultApiBaseUrl;
+const hostname = apiBaseUrl.replace(/\/+$/, "").replace(/\/api$/i, "") + "/api";
 
 export const publicEndPoints = new Map([
   ["register", { path: "/auth/register", methods: ["post"] }],
@@ -9,6 +14,8 @@ export const publicEndPoints = new Map([
   ["getProductById", { path: "/product/get-product/:id", methods: ["get"] }],
   ["getProductsByCategory", { path: "/product/get-products-by-category/:id", methods: ["get"] }],
   ["searchProducts", { path: "/product/search-products", methods: ["get"] }],
+  ["getStoreSettings", { path: "/storefront/settings", methods: ["get"] }],
+  ["subscribeNewsletter", { path: "/storefront/newsletter", methods: ["post"] }],
 ]);
 
 export const privateEndPoints = new Map([
@@ -44,6 +51,20 @@ export const privateEndPoints = new Map([
   ["adminCategories", { path: "/admin/categories", methods: ["get"] }],
   ["adminOrders", { path: "/admin/orders", methods: ["get"] }],
   ["adminUsers", { path: "/admin/users", methods: ["get"] }],
+  ["getAddresses", { path: "/storefront/addresses", methods: ["get"] }],
+  ["createAddress", { path: "/storefront/addresses", methods: ["post"] }],
+  ["updateAddress", { path: "/storefront/addresses/:id", methods: ["put"] }],
+  ["deleteAddress", { path: "/storefront/addresses/:id", methods: ["delete"] }],
+  ["getWishlist", { path: "/storefront/wishlist", methods: ["get"] }],
+  ["addWishlistItem", { path: "/storefront/wishlist", methods: ["post"] }],
+  ["removeWishlistItem", { path: "/storefront/wishlist/:productId", methods: ["delete"] }],
+  ["updateStoreSettings", { path: "/storefront/admin/settings", methods: ["put"] }],
+  ["getSubscribers", { path: "/storefront/admin/subscribers", methods: ["get"] }],
+  ["deleteSubscriber", { path: "/storefront/admin/subscribers/:id", methods: ["delete"] }],
+  ["restrictCustomerOrdering", { path: "/user/admin/:id/ordering", methods: ["patch"] }],
+  ["createStripeCheckout", { path: "/payment/checkout-session", methods: ["post"] }],
+  ["refundStripeOrder", { path: "/payment/admin/orders/:id/refund", methods: ["post"] }],
+  ["updatePaymentStatus", { path: "/order/admin/update-payment-status", methods: ["put"] }],
 ]);
 
 export default { hostname, publicEndPoints, privateEndPoints };

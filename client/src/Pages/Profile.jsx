@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -8,6 +9,7 @@ import Navbar from "../Components/Home/NavBar";
 import Footer from "../Components/Home/Footer";
 import { setUser } from "../State/slices/authSlice";
 import AppAPI, { resolveAssetUrl } from "../API";
+import { usePageRefresh } from "../Components/PageRefreshContext";
 
 /* ---------- design tokens (from the screenshots) ---------- */
 const PAGE_BG = "#eee9de";
@@ -66,28 +68,36 @@ const primaryBtn = {
 
 /* ---------- page ---------- */
 export default function Profile({ adminOnly = false }) {
+  const refreshVersion = usePageRefresh();
+  const [searchParams] = useSearchParams();
   const dispatch = useDispatch();
   const user = useSelector((state) => state.auth.user);
   const [form, setForm] = useState({ name: "", phone: "" });
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [dash, setDash] = useState(null);
-  const [tab, setTab] = useState("personal");
+  const [tab, setTab] = useState(searchParams.get("tab") === "security" ? "security" : "personal");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const hasUnsavedProfile = useRef(false);
+  const hasLoadedProfile = useRef(false);
 
   const isAdmin = adminOnly;
 
   /* load the latest profile into the store (same call as before) */
   useEffect(() => {
+    if (refreshVersion > 0 && hasLoadedProfile.current && hasUnsavedProfile.current) return undefined;
     try {
       AppAPI.getProfile.get()
-        .then((result) => dispatch(setUser(result.data?.user)))
+        .then((result) => {
+          hasLoadedProfile.current = true;
+          dispatch(setUser(result.data?.user));
+        })
         .catch((e) => setError(e.message));
     } catch (err) {
       Promise.resolve().then(() => setError(err.message));
     }
-  }, [dispatch]);
+  }, [dispatch, refreshVersion]);
 
   /* keep the form in sync with the store */
   useEffect(() => {
@@ -105,7 +115,7 @@ export default function Profile({ adminOnly = false }) {
         .catch(() => {});
     } catch { /* stats are optional */ }
     return () => { active = false; };
-  }, [isAdmin]);
+  }, [isAdmin, refreshVersion]);
 
   const stats = useMemo(() => {
     if (!isAdmin || !dash) return [];
@@ -116,7 +126,10 @@ export default function Profile({ adminOnly = false }) {
     ];
   }, [isAdmin, dash]);
 
-  const setField = (key) => (event) => setForm({ ...form, [key]: event.target.value });
+  const setField = (key) => (event) => {
+    hasUnsavedProfile.current = true;
+    setForm({ ...form, [key]: event.target.value });
+  };
 
   const save = (event) => {
     event.preventDefault();
@@ -129,6 +142,7 @@ export default function Profile({ adminOnly = false }) {
       })
         .then((result) => {
           if (!result.data?.profile) throw new Error("The profile update response was incomplete.");
+          hasUnsavedProfile.current = false;
           dispatch(setUser(result.data.profile));
           setToast("Profile updated.");
         })

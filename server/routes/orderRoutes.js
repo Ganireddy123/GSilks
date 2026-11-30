@@ -7,7 +7,8 @@ const {
   getMyOrders,
   getAdminOrders,
   getAdminOrderById,
-  cancelOrder
+  cancelOrder,
+  updatePaymentStatus
 } = require('../controllers/orderController');
 const authMiddleware = require('../middleware/authMiddleware');
 const { authorizeRoles } = require('../middleware/roleMiddleware');
@@ -45,6 +46,13 @@ router.put('/admin/update-order-status', authorizeRoles('ADMIN'), (req, res, nex
   req.body.id = req.body.id || req.body.orderId;
   next();
 }, validateMiddleware({ id: { required: true, type: 'string' }, status: { required: true, type: 'string' } }), updateOrderStatus);
+router.put('/admin/update-payment-status', authorizeRoles('ADMIN'), (req, res, next) => {
+  req.body.id = req.body.id || req.body.orderId;
+  next();
+}, validateMiddleware({
+  id: { required: true, type: 'string' },
+  payment_status: { required: true, type: 'string', enum: ['PENDING', 'PAID', 'REFUNDED'] }
+}), updatePaymentStatus);
 router.post(
   '/',
   validateMiddleware({

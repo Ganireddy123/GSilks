@@ -6,7 +6,8 @@ const {
   getProfile,
   updateProfile,
   changePassword,
-  updateUserStatus
+  updateUserStatus,
+  updateOrderRestriction
 } = require('../controllers/userController');
 const authMiddleware = require('../middleware/authMiddleware');
 const { authorizeRoles } = require('../middleware/roleMiddleware');
@@ -30,6 +31,16 @@ router.put(
   authorizeRoles('ADMIN'),
   validateMiddleware({ id: { required: true, type: 'string', source: 'params' }, is_active: { required: true } }),
   updateUserStatus
+);
+router.patch(
+  '/admin/:id/ordering',
+  authMiddleware,
+  authorizeRoles('ADMIN'),
+  validateMiddleware({
+    id: { required: true, type: 'string', source: 'params' },
+    can_order: { required: true, source: 'body' }
+  }),
+  updateOrderRestriction
 );
 
 router.get('/profile', authMiddleware, getProfile);

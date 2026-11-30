@@ -1,4 +1,4 @@
-USE `gsilks_db`;
+USE `defaultdb`;
 
 INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `phone`, `is_active`, `created_at`, `updated_at`)
 VALUES
@@ -15,6 +15,8 @@ VALUES
   (4, 'Designer Silk Sarees', 'designer-silk-sarees', 'Modern designer silk sarees for special occasions.', 'https://example.com/images/designer.jpg', TRUE, NOW(), NOW());
 
 ALTER TABLE `categories` AUTO_INCREMENT = 5;
+
+UPDATE `categories` SET `sort_order` = `id`;
 
 INSERT INTO `products` (
   `id`, `category_id`, `name`, `slug`, `sku`, `description`, `price`, `original_price`, `stock`, `image_url`, `material`, `color`, `saree_length`, `blouse_piece`, `is_featured`, `is_active`, `created_at`, `updated_at`
@@ -38,6 +40,14 @@ VALUES
   (16, 4, 'Lavender Soft Silk Saree', 'lavender-soft-silk-saree', 'SS-002', 'A dreamy lavender soft silk saree with graceful styling and easy drape for modern occasions.', 12800.00, 15800.00, 22, 'https://images.example.com/products/ss-002.jpg', 'Soft Silk', 'Lavender', '5.5 m', TRUE, FALSE, TRUE, NOW(), NOW());
 
 ALTER TABLE `products` AUTO_INCREMENT = 17;
+
+UPDATE `products`
+SET `fabric` = `material`,
+    `compare_at_price` = `original_price`,
+    `stock_quantity` = `stock`,
+    `images` = JSON_ARRAY(`image_url`),
+    `is_new_arrival` = IF(`id` > 12, TRUE, FALSE),
+    `status` = IF(`is_active` = 1, 'active', 'archived');
 
 INSERT INTO `cart_items` (`id`, `user_id`, `product_id`, `quantity`, `created_at`, `updated_at`)
 VALUES
@@ -64,6 +74,20 @@ VALUES
 
 ALTER TABLE `order_items` AUTO_INCREMENT = 6;
 
+UPDATE `orders` o
+JOIN `users` u ON u.id = o.user_id
+SET o.customer_name = u.name,
+    o.customer_email = u.email,
+    o.customer_phone = o.shipping_phone,
+    o.subtotal = o.total_amount;
+
+UPDATE `order_items` oi
+LEFT JOIN `products` p ON p.id = oi.product_id
+SET oi.product_slug = p.slug,
+    oi.image_url = p.image_url,
+    oi.unit_price = oi.product_price,
+    oi.line_total = oi.subtotal;
+
 UPDATE `orders`
 SET `total_amount` = (
   SELECT SUM(`subtotal`)
@@ -71,3 +95,8 @@ SET `total_amount` = (
   WHERE `order_items`.`order_id` = `orders`.`id`
 )
 WHERE `id` IN (1, 2);
+
+INSERT INTO `order_status_events` (`order_id`, `status`, `note`, `created_by`)
+VALUES
+  (1, 'CONFIRMED', 'Demo order status.', 1),
+  (2, 'PENDING', 'Demo order status.', 1);

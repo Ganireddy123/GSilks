@@ -51,6 +51,7 @@ const authMiddleware = async (req, res, next) => {
       role: user.role,
       phone: user.phone,
       is_active: user.is_active,
+      can_order: user.can_order,
       created_at: user.created_at,
       updated_at: user.updated_at
     };
