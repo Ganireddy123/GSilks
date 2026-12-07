@@ -65,6 +65,7 @@ export const privateEndPoints = new Map([
   ["createStripeCheckout", { path: "/payment/checkout-session", methods: ["post"] }],
   ["refundStripeOrder", { path: "/payment/admin/orders/:id/refund", methods: ["post"] }],
   ["updatePaymentStatus", { path: "/order/admin/update-payment-status", methods: ["put"] }],
+  ["chatMessage", { path: "/chat/message", methods: ["post"] }],
 ]);
 
 export default { hostname, publicEndPoints, privateEndPoints };

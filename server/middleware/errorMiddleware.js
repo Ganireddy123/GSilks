@@ -19,6 +19,9 @@ const errorMiddleware = (err, req, res, next) => {
       errors = err.errors;
     }
   }
+  if (err && err.exposeSafeMessage && typeof err.statusCode === 'number' && err.statusCode >= 500) {
+    statusCode = err.statusCode;
+  }
 
   if (err && err.code === 'ER_DUP_ENTRY') {
     statusCode = 409;

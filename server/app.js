@@ -3,7 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const { config } = require('dotenv');
 
-config();
+config({ path: path.join(__dirname, '.env') });
 
 const authRoutes = require('./routes/authRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
@@ -14,6 +14,7 @@ const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const storefrontRoutes = require('./routes/storefrontRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 const { webhook: stripeWebhook } = require('./controllers/paymentController');
 const notFoundMiddleware = require('./middleware/notFoundMiddleware');
 const errorMiddleware = require('./middleware/errorMiddleware');
@@ -94,6 +95,7 @@ mountApiRoutes('/api/users', userRoutes);
 mountApiRoutes('/api/admin', adminRoutes);
 mountApiRoutes('/api/storefront', storefrontRoutes);
 mountApiRoutes('/api/payment', paymentRoutes);
+mountApiRoutes('/api/chat', chatRoutes);
 
 app.apiEndpoints = registeredApiEndpoints;
 

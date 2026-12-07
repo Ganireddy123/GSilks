@@ -4,11 +4,14 @@ import { Link, useParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Dialog from "@mui/material/Dialog";
+import IconButton from "@mui/material/IconButton";
 import Skeleton from "@mui/material/Skeleton";
 import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
+import CloseIcon from "@mui/icons-material/Close";
 import { replaceAdminOrder, setAdminError, setAdminLoading, setAdminResource } from "../State/slices/adminSlice";
-import AppAPI from "../API";
+import AppAPI, { resolveAssetUrl } from "../API";
 import { AdminCard, AdminEmpty, AdminPage, AdminPageHeader } from "../Components/Admin/adminUi";
 import { adminColors } from "../Components/Admin/adminTheme";
 import { usePageRefresh } from "../Components/PageRefreshContext";
@@ -64,6 +67,7 @@ export default function AdminOrders() {
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [refunding, setRefunding] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
 
   useEffect(() => { fetchOrders(dispatch); }, [dispatch, refreshVersion]);
 
@@ -210,13 +214,77 @@ export default function AdminOrders() {
             </Box>
             <AdminCard sx={{ mt: "30px", overflow: "hidden" }}>
               <Typography sx={{ px: "30px", pt: "28px", pb: "18px", color: adminColors.muted, fontSize: 13, letterSpacing: "0.2em", textTransform: "uppercase" }}>Items</Typography>
-              {detail.items?.length ? detail.items.map((item) => (
-                <Box key={item.id} sx={{ px: "30px", py: "18px", borderTop: `1px solid ${adminColors.border}`, display: "flex", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
-                  <Typography sx={{ fontSize: 17 }}>{item.product_name} × {item.quantity}</Typography>
-                  <Typography sx={{ fontSize: 17 }}>{money(item.line_total ?? item.subtotal)}</Typography>
-                </Box>
-              )) : <AdminEmpty>No items found for this order.</AdminEmpty>}
+              {detail.items?.length ? detail.items.map((item) => {
+                const imageUrl = item.image_url ? resolveAssetUrl(item.image_url) : "";
+                const productName = item.product_name || "Ordered product";
+                return (
+                  <Box key={item.id} sx={{ px: "30px", py: "18px", borderTop: `1px solid ${adminColors.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: "16px", minWidth: 0, flex: 1 }}>
+                      {imageUrl ? (
+                        <Box
+                          component="button"
+                          type="button"
+                          onClick={() => setPreviewImage({ src: imageUrl, alt: productName })}
+                          aria-label={`View larger image of ${productName}`}
+                          sx={{
+                            display: "block",
+                            p: 0,
+                            border: 0,
+                            bgcolor: "transparent",
+                            lineHeight: 0,
+                            cursor: "zoom-in",
+                            "&:focus-visible": { outline: `2px solid ${adminColors.gold}`, outlineOffset: 3 },
+                          }}
+                        >
+                          <Box
+                            component="img"
+                            src={imageUrl}
+                            alt={productName}
+                            loading="lazy"
+                            sx={{ width: 72, height: 90, display: "block", objectFit: "cover", bgcolor: "#F1EAE0" }}
+                          />
+                        </Box>
+                      ) : (
+                        <Box sx={{ width: 72, height: 90, flexShrink: 0, display: "grid", placeItems: "center", bgcolor: "#F1EAE0", color: adminColors.muted, textAlign: "center", fontSize: 11 }}>
+                          Image unavailable
+                        </Box>
+                      )}
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontSize: 17 }}>{productName}</Typography>
+                        <Typography sx={{ mt: "4px", color: adminColors.muted, fontSize: 14 }}>Quantity: {item.quantity}</Typography>
+                      </Box>
+                    </Box>
+                    <Typography sx={{ fontSize: 17, whiteSpace: "nowrap" }}>{money(item.line_total ?? item.subtotal)}</Typography>
+                  </Box>
+                );
+              }) : <AdminEmpty>No items found for this order.</AdminEmpty>}
             </AdminCard>
+            <Dialog
+              open={Boolean(previewImage)}
+              onClose={() => setPreviewImage(null)}
+              maxWidth="lg"
+              fullWidth
+              aria-label={previewImage ? `Image preview: ${previewImage.alt}` : "Product image preview"}
+              PaperProps={{ sx: { position: "relative", m: { xs: 1, sm: 3 }, bgcolor: "#1A1512", borderRadius: 0 } }}
+            >
+              {previewImage && (
+                <>
+                  <IconButton
+                    onClick={() => setPreviewImage(null)}
+                    aria-label="Close image preview"
+                    sx={{ position: "absolute", top: 8, right: 8, zIndex: 1, color: "#fff", bgcolor: "rgba(26, 21, 18, 0.65)", "&:hover": { bgcolor: "rgba(26, 21, 18, 0.85)" } }}
+                  >
+                    <CloseIcon />
+                  </IconButton>
+                  <Box
+                    component="img"
+                    src={previewImage.src}
+                    alt={previewImage.alt}
+                    sx={{ display: "block", width: "100%", maxHeight: "85vh", objectFit: "contain" }}
+                  />
+                </>
+              )}
+            </Dialog>
             <Box sx={{ mt: "30px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
               {detail.payment_status === "PENDING" && detail.payment_method !== "stripe" && <Button onClick={() => updatePayment("PAID")} variant="contained" sx={{ height: 45, px: "20px" }}>Confirm payment</Button>}
               {whatsappNumber && <Button component="a" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer" variant="outlined" sx={{ height: 45, px: "20px", color: adminColors.ink, borderColor: adminColors.border }}>WhatsApp customer</Button>}

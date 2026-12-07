@@ -7,6 +7,7 @@ import OccasionBand from "../Components/Home/OccasionBand";
 import HomeHighlights from "../Components/Home/HomeHighlights";
 import OurStory from "../Components/Home/OurStory";
 import Footer from "../Components/Home/Footer";
+import ShoppingAssistant from "../Components/Home/ShoppingAssistant";
 
 export default function Home() {
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function Home() {
       <HomeHighlights />
       <OurStory />
       <HomeHighlights newArrivalsOnly />
+      <ShoppingAssistant />
       <Footer />
     </>
   );

@@ -20,6 +20,7 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
+import logo from "../../assets/Logo.png";
 import AppAPI from "../../API";
 import { logoutUser } from "../../State/slices/authSlice";
 import { usePageRefresh } from "../PageRefreshContext";
@@ -171,13 +172,16 @@ export default function Navbar() {
             >
               <MenuIcon />
             </IconButton>
-            <Box component={RouterLink} to="/" sx={{ textDecoration: "none", color: "var(--color-maroon)", whiteSpace: "nowrap" }}>
-              <Typography sx={{ fontFamily: "var(--font-heading)", fontSize: { xs: 24, md: 26 }, fontWeight: 500, letterSpacing: "0.32em", lineHeight: 1 }}>
-                GSILKS
-              </Typography>
-              <Typography sx={{ display: "none", mt: 0.55, color: "var(--color-muted)", fontSize: 9, letterSpacing: "0.34em", textTransform: "uppercase", "@media (min-width:640px)": { display: "block" } }}>
-                Handloom Silk Sarees
-              </Typography>
+            <Box component={RouterLink} to="/" sx={{ display: "flex", alignItems: "center", gap: { xs: 0.6, sm: 1 }, textDecoration: "none", color: "var(--color-maroon)", whiteSpace: "nowrap" }}>
+              <Box component="img" src={logo} alt="" aria-hidden="true" sx={{ width: { xs: 40, sm: 48, md: 54 }, height: { xs: 40, sm: 48, md: 54 }, ml: { xs: "-4px", md: "-8px" }, objectFit: "contain", flexShrink: 0 }} />
+              <Box>
+                <Typography sx={{ fontFamily: "var(--font-heading)", fontSize: { xs: 21, sm: 24, md: 26 }, fontWeight: 500, letterSpacing: { xs: "0.2em", sm: "0.32em" }, lineHeight: 1 }}>
+                  GSILKS
+                </Typography>
+                <Typography sx={{ display: "none", mt: 0.55, color: "var(--color-muted)", fontSize: 9, letterSpacing: "0.34em", textTransform: "uppercase", "@media (min-width:640px)": { display: "block" } }}>
+                  Handloom Silk Sarees
+                </Typography>
+              </Box>
             </Box>
           </Box>
 
@@ -239,9 +243,12 @@ export default function Navbar() {
         onClose={() => setMenuOpen(false)}
         slotProps={{ paper: { sx: { width: "86vw", maxWidth: 400, bgcolor: "var(--color-ivory)", px: 3, pt: 3 } } }}
       >
-        <Box component={RouterLink} to="/" onClick={() => setMenuOpen(false)} sx={{ mb: 3, color: "var(--color-maroon)", textDecoration: "none" }}>
-          <Typography sx={{ fontFamily: "var(--font-heading)", fontSize: 25, letterSpacing: "0.32em" }}>GSILKS</Typography>
-          <Typography sx={{ color: "var(--color-muted)", fontSize: 9, letterSpacing: "0.34em", textTransform: "uppercase" }}>Handloom Silk Sarees</Typography>
+        <Box component={RouterLink} to="/" onClick={() => setMenuOpen(false)} sx={{ mb: 3, display: "flex", alignItems: "center", gap: 3, color: "var(--color-maroon)", textDecoration: "none" }}>
+          <Box component="img" src={logo} alt="" aria-hidden="true" sx={{ width: 80, height: 80, objectFit: "contain", flexShrink: 0 }} />
+          <Box>
+            <Typography sx={{ fontFamily: "var(--font-heading)", fontSize: 25, letterSpacing: "0.32em" }}>GSILKS</Typography>
+            <Typography sx={{ color: "var(--color-muted)", fontSize: 9, letterSpacing: "0.34em", textTransform: "uppercase" }}>Handloom Silk Sarees</Typography>
+          </Box>
         </Box>
         <SearchForm mobile onSearch={search} />
         <List sx={{ mt: 2 }}>

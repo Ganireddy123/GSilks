@@ -238,7 +238,15 @@ export default function AdminDashboard() {
               <tbody>
                 {latestOrders.map((order) => (
                   <Box component="tr" key={order.id}>
-                    <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${adminColors.border}`, fontSize: 17, fontWeight: 500 }}>{order.order_number || order.id}</Box>
+                    <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${adminColors.border}`, fontSize: 17, fontWeight: 500 }}>
+                      <Box
+                        component={Link}
+                        to={`/admin/orders/${order.id}`}
+                        sx={{ color: "inherit", textDecoration: "none", "&:hover": { color: adminColors.maroon, textDecoration: "underline" } }}
+                      >
+                        {order.order_number || order.id}
+                      </Box>
+                    </Box>
                     <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${adminColors.border}`, fontSize: 17 }}>{order.customer_name || order.customer_email || "—"}</Box>
                     <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${adminColors.border}`, color: adminColors.muted, fontSize: 17, whiteSpace: "nowrap" }}>{dateLabel(order.created_at)}</Box>
                     <Box component="td" sx={{ px: "25px", py: "14px", borderBottom: `1px solid ${adminColors.border}`, fontSize: 17 }}>{money(order.total_amount)}</Box>
