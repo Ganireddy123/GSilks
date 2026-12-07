@@ -98,6 +98,25 @@ function getConfiguredFallback({ message, productFilters, products = [], setting
     };
   }
 
+  if (/\b(how many days|how long|delivery time|delivery estimate|when will|when can|reach me|arrive)\b/.test(message)) {
+    const location = /\b(bangalore|bengaluru)\b/.test(message) ? ' for Bangalore' : '';
+    const supportDetails = [
+      settings.support_email ? `Email: ${settings.support_email}` : '',
+      settings.support_phone ? `Phone: ${settings.support_phone}` : '',
+      settings.whatsapp_number ? `WhatsApp: ${settings.whatsapp_number}` : ''
+    ].filter(Boolean);
+    const policyNote = settings.shipping_policy
+      ? ` The published shipping policy says: ${settings.shipping_policy}`
+      : '';
+    const supportNote = supportDetails.length
+      ? ` For a confirmed estimate, contact GSILKS support: ${supportDetails.join(' | ')}.`
+      : ' For a confirmed estimate, please check the delivery information at checkout or contact GSILKS support.';
+    return {
+      reply: `I don't have a verified delivery-time estimate${location} in the store information, so I can't reliably promise a number of days.${policyNote}${supportNote}`,
+      products: []
+    };
+  }
+
   if (/\b(return|refund)\b/.test(message)) {
     return {
       reply: settings.return_policy || UNKNOWN_RESPONSE,
@@ -179,6 +198,13 @@ function parseBudget(message) {
 
 function parseProductFilters(message, history = []) {
   const normalizedMessage = normalizeText(message);
+  const currentMessageHasProductIntent = /\b(saree|sarees|sari|silk|product|recommend|suggest|buy|purchase|show more|more options|show|find|looking for)\b/i.test(normalizedMessage)
+    || colors.some(([, aliases]) => aliases.some((alias) => containsTerm(normalizedMessage, alias)))
+    || fabrics.some((fabric) => containsTerm(normalizedMessage, fabric))
+    || /\b(bridal|wedding|festive|festival|gifting|gift)\b/.test(normalizedMessage)
+    || Object.keys(parseBudget(normalizedMessage)).length > 0;
+  if (!currentMessageHasProductIntent) return null;
+
   const previousMessages = history
     .filter((entry) => entry.role === 'user')
     .map((entry) => normalizeText(entry.text))
@@ -312,6 +338,15 @@ function createChatService({
     }
     if (isOutOfScope(normalizedMessage)) {
       return { reply: OUT_OF_SCOPE_RESPONSE, products: [] };
+    }
+
+    if (/\b(how many days|how long|delivery time|delivery estimate|when will|when can|reach me|arrive)\b/.test(normalizedMessage)) {
+      const settings = sanitizeSettings(await getSettings());
+      return getConfiguredFallback({
+        message: normalizedMessage,
+        productFilters: null,
+        settings
+      });
     }
 
     const productFilters = parseProductFilters(message, history);

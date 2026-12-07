@@ -69,6 +69,36 @@ describe('chat service', () => {
     expect(getSettings).toHaveBeenCalledOnce();
   });
 
+  it('answers delivery-time questions without stale product results from earlier chat turns', async () => {
+    const getProducts = vi.fn();
+    const getSettings = vi.fn().mockResolvedValue({
+      shipping_policy: 'Orders are dispatched after processing.',
+      support_email: 'help@gsilks.example'
+    });
+    const fetchImpl = vi.fn();
+    const service = createChatService({
+      getProducts,
+      getSettings,
+      fetchImpl,
+      getApiKey: () => 'configured-key'
+    });
+
+    const result = await service.sendMessage({
+      message: 'How many days to deliver a product to Bangalore?',
+      history: [
+        { role: 'user', text: 'Show me silk sarees' },
+        { role: 'assistant', text: 'Here are some sarees.' }
+      ]
+    });
+
+    expect(result.reply).toContain('delivery-time estimate for Bangalore');
+    expect(result.reply).toContain('help@gsilks.example');
+    expect(result.products).toEqual([]);
+    expect(getProducts).not.toHaveBeenCalled();
+    expect(getSettings).toHaveBeenCalledOnce();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('refuses credential requests and unrelated topics before reading data or calling Gemini', async () => {
     const getProducts = vi.fn();
     const getSettings = vi.fn();

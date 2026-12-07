@@ -216,13 +216,12 @@ export default function ShoppingAssistant() {
 
   return (
     <>
-      {(!open || !isLoggedIn) && (
+      {!open && (
         <Fab
-          component={isLoggedIn ? "button" : RouterLink}
-          to={isLoggedIn ? undefined : "/login"}
+          component="button"
           color="primary"
-          aria-label={isLoggedIn ? "Open GSILKS AI shopping assistant" : "Sign in to access GSILKS AI"}
-          onClick={isLoggedIn ? () => setOpen(true) : undefined}
+          aria-label="Open GSILKS AI shopping assistant"
+          onClick={() => setOpen(true)}
           sx={{
             position: "fixed",
             zIndex: (theme) => theme.zIndex.tooltip,
@@ -242,7 +241,7 @@ export default function ShoppingAssistant() {
 
       <Drawer
         anchor="right"
-        open={open && isLoggedIn}
+        open={open}
         onClose={() => setOpen(false)}
         slotProps={{
           paper: {

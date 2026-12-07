@@ -16,6 +16,7 @@ export const publicEndPoints = new Map([
   ["searchProducts", { path: "/product/search-products", methods: ["get"] }],
   ["getStoreSettings", { path: "/storefront/settings", methods: ["get"] }],
   ["subscribeNewsletter", { path: "/storefront/newsletter", methods: ["post"] }],
+  ["chatMessage", { path: "/chat/message", methods: ["post"] }],
 ]);
 
 export const privateEndPoints = new Map([
@@ -65,7 +66,6 @@ export const privateEndPoints = new Map([
   ["createStripeCheckout", { path: "/payment/checkout-session", methods: ["post"] }],
   ["refundStripeOrder", { path: "/payment/admin/orders/:id/refund", methods: ["post"] }],
   ["updatePaymentStatus", { path: "/order/admin/update-payment-status", methods: ["put"] }],
-  ["chatMessage", { path: "/chat/message", methods: ["post"] }],
 ]);
 
 export default { hostname, publicEndPoints, privateEndPoints };
