@@ -182,7 +182,7 @@ export default function ShoppingAssistant() {
 
   const handleSend = async (value = input) => {
     const message = value.trim();
-    if (!isLoggedIn || !message || busy) return;
+    if (!message || busy) return;
     setInput("");
     const history = messages
       .filter((entry) => ["user", "assistant"].includes(entry.role) && typeof entry.text === "string")
@@ -286,7 +286,7 @@ export default function ShoppingAssistant() {
           {busy && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "var(--color-muted)" }}>
               <CircularProgress size={16} sx={{ color: "var(--color-gold)" }} />
-              <Typography sx={{ fontSize: 12 }}>Checking the live GSILKS catalogue…</Typography>
+              <Typography sx={{ fontSize: 12 }}>GSILKS AI is thinking…</Typography>
             </Box>
           )}
           <div ref={messageEndRef} />
