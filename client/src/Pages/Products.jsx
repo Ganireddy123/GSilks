@@ -8,13 +8,10 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
-import IconButton from "@mui/material/IconButton";
 import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import CheckIcon from "@mui/icons-material/Check";
-import FavoriteIcon from "@mui/icons-material/Favorite";
-import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined";
@@ -22,10 +19,12 @@ import RemoveIcon from "@mui/icons-material/Remove";
 import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
 import { setCart } from "../State/slices/cartSlice";
 import { setProductsError } from "../State/slices/productsSlice";
-import AppAPI, { resolveAssetUrl } from "../API";
+import AppAPI from "../API";
 import Navbar from "../Components/Home/NavBar";
 import Footer from "../Components/Home/Footer";
 import { usePageRefresh } from "../Components/PageRefreshContext";
+import ProductImageGallery from "../Components/ProductImageGallery";
+import WishlistButton from "../Components/WishlistButton";
 
 const COLORS = {
   page: "#FAF6F1",
@@ -40,20 +39,6 @@ const COLORS = {
 const SERIF = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
 const SANS = '"Inter", "Segoe UI", Arial, sans-serif';
 const money = (value) => `₹${Number(value).toLocaleString("en-IN")}`;
-
-const imageList = (product) => {
-  const images = Array.isArray(product?.images)
-    ? product.images
-      .map((image) => (typeof image === "string" ? image : image?.url || image?.image_url))
-      .filter((image) => image && !image.includes("example.com"))
-      .map(resolveAssetUrl)
-    : [];
-  const primaryImage = product?.image_url && !product.image_url.includes("example.com")
-    ? resolveAssetUrl(product.image_url)
-    : "";
-  if (primaryImage && !images.includes(primaryImage)) images.unshift(primaryImage);
-  return images;
-};
 
 const isProductActive = (product) => product && !(
   product.is_active === false
@@ -132,9 +117,7 @@ function ProductAccordion({ product, expandedPanel, onChange }) {
   );
 }
 
-function CollectionCard({ item, saved, updating, onToggle, eyebrow }) {
-  const images = imageList(item);
-  const image = images[0];
+function CollectionCard({ item, eyebrow }) {
   const originalPrice = Number(item.compare_at_price ?? item.original_price ?? 0);
   const price = Number(item.price || 0);
   const discount = originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
@@ -142,35 +125,21 @@ function CollectionCard({ item, saved, updating, onToggle, eyebrow }) {
   const detailPath = `/product/${encodeURIComponent(item.slug || item.id)}`;
   return (
     <Box sx={{ width: "100%", maxWidth: 309 }}>
-      <Box sx={{ position: "relative", aspectRatio: "3 / 4", overflow: "hidden", bgcolor: "#EDE4D9" }}>
-        <Box component={RouterLink} to={detailPath} aria-label={`View ${item.name}`} sx={{ position: "absolute", inset: 0 }}>
-          {image
-            ? <Box component="img" src={image} alt={`${item.name} silk saree`} loading="lazy" sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
-            : <Box role="img" aria-label={`${item.name}: image unavailable`} sx={{ width: "100%", height: "100%" }} />}
-        </Box>
+      <Box sx={{ position: "relative", overflow: "hidden", bgcolor: "#EDE4D9" }}>
+        <ProductImageGallery product={item} aspectRatio="3 / 4" />
         {badge && <Box sx={{ position: "absolute", top: 16, left: 16, px: 1.75, py: 0.5, bgcolor: COLORS.page, color: COLORS.heading, fontFamily: SANS, fontSize: 14, fontWeight: 600 }}>
           {badge}
         </Box>}
-        <IconButton
-          type="button"
-          aria-label={saved ? `Remove ${item.name} from wishlist` : `Add ${item.name} to wishlist`}
-          aria-pressed={saved}
-          disabled={updating}
-          onClick={onToggle}
-          sx={{
+        <WishlistButton product={item} sx={{
             position: "absolute",
             top: 16,
             right: 16,
             width: 40,
             height: 40,
             bgcolor: "#F3EEE8",
-            color: saved ? COLORS.maroon : COLORS.heading,
             "&:hover": { bgcolor: "#F3EEE8" },
             "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
-          }}
-        >
-          {saved ? <FavoriteIcon sx={{ fontSize: 20 }} /> : <FavoriteBorderIcon sx={{ fontSize: 20 }} />}
-        </IconButton>
+          }} />
       </Box>
       {eyebrow && <Typography sx={{ mt: 2.5, color: COLORS.body, fontFamily: SANS, fontSize: 13, letterSpacing: "0.2em", textTransform: "uppercase" }}>
         {eyebrow}
@@ -198,8 +167,6 @@ export default function ProductDetail() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [wishlistIds, setWishlistIds] = useState([]);
-  const [updatingWishlistIds, setUpdatingWishlistIds] = useState([]);
   const [cartBusy, setCartBusy] = useState(false);
   const [expandedPanel, setExpandedPanel] = useState("description");
   const [storeSettings, setStoreSettings] = useState(null);
@@ -217,9 +184,6 @@ export default function ProductDetail() {
   const productCategorySlug = product?.category_slug;
   const stockValue = Number(product?.stock_quantity ?? product?.stock ?? 0);
   const stock = Number.isFinite(stockValue) ? Math.max(0, Math.floor(stockValue)) : 0;
-  const wishlistIdsKey = String(currentProductId ?? "");
-  const wished = Boolean(currentProductId && wishlistIds.includes(wishlistIdsKey));
-  const updatingWishlist = updatingWishlistIds.includes(wishlistIdsKey);
   const price = Number(product?.price || 0);
   const compareAtPrice = Number(product?.compare_at_price ?? product?.original_price ?? 0);
   const discount = compareAtPrice > price ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100) : 0;
@@ -256,21 +220,6 @@ export default function ProductDetail() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [dispatch, fromStore, id, refreshVersion]);
-
-  useEffect(() => {
-    if (!isLoggedIn || !currentProductId) {
-      Promise.resolve().then(() => setWishlistIds([]));
-      return undefined;
-    }
-    let active = true;
-    AppAPI.getWishlist.get()
-      .then((result) => {
-        if (!active) return;
-        setWishlistIds((result.data?.items || []).map((item) => String(item.product_id)));
-      })
-      .catch((error) => { if (active) setToast(error.message); });
-    return () => { active = false; };
-  }, [currentProductId, isLoggedIn, refreshVersion]);
 
   useEffect(() => {
     let active = true;
@@ -326,33 +275,8 @@ export default function ProductDetail() {
     );
   }
 
-  const productImages = imageList(product);
-  const productImage = productImages[0];
   const canAdd = stock > 0;
   const cartPayload = { productId: product.id, quantity };
-
-  const toggleWishlist = (targetProduct = product) => {
-    if (!isLoggedIn) {
-      navigate("/login", { state: { from: location } });
-      return;
-    }
-    const targetId = String(targetProduct.id);
-    const alreadySaved = wishlistIds.includes(targetId);
-    if (updatingWishlistIds.includes(targetId)) return;
-    setUpdatingWishlistIds((current) => [...current, targetId]);
-    const request = alreadySaved
-      ? AppAPI.removeWishlistItem.delete({ productId: targetProduct.id })
-      : AppAPI.addWishlistItem.post(undefined, { productId: targetProduct.id });
-    request
-      .then(() => {
-        setWishlistIds((current) => alreadySaved
-          ? current.filter((savedId) => savedId !== targetId)
-          : [...current, targetId]);
-        setToast(alreadySaved ? "Removed from wishlist" : "Saved to wishlist");
-      })
-      .catch((error) => setToast(error.message))
-      .finally(() => setUpdatingWishlistIds((current) => current.filter((updatingId) => updatingId !== targetId)));
-  };
 
   const purchase = async (checkout = false) => {
     if (!isLoggedIn) {
@@ -422,11 +346,7 @@ export default function ProductDetail() {
           }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Box sx={{ aspectRatio: "4 / 5", overflow: "hidden", bgcolor: "#EDE4D9" }}>
-              {productImage
-                ? <Box component="img" src={productImage} alt={`${product.name}${productEyebrow ? `, ${productEyebrow}` : ""}`} sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
-                : <Box role="img" aria-label={`${product.name}: image unavailable`} sx={{ width: "100%", height: "100%" }} />}
-            </Box>
+            <ProductImageGallery product={product} thumbnails aspectRatio="4 / 5" />
           </Box>
 
           <Box sx={{ minWidth: 0 }}>
@@ -532,23 +452,13 @@ export default function ProductDetail() {
                 Buy now
               </Button>
               <Box sx={{ height: 60, border: `1px solid ${COLORS.divider}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 1.25 }}>
-                <IconButton
-                  type="button"
-                  aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
-                  aria-pressed={wished}
-                  disabled={updatingWishlist}
-                  onClick={toggleWishlist}
-                  sx={{
+                <WishlistButton product={product} sx={{
                     width: 34,
                     height: 34,
                     bgcolor: "#F3EEE8",
-                    color: wished ? COLORS.maroon : COLORS.heading,
                     "&:hover": { bgcolor: "#F3EEE8" },
                     "&:focus-visible": { outline: `2px solid ${COLORS.maroon}`, outlineOffset: 2 },
-                  }}
-                >
-                  {wished ? <FavoriteIcon sx={{ fontSize: 18 }} /> : <FavoriteBorderIcon sx={{ fontSize: 18 }} />}
-                </IconButton>
+                  }} iconSize={18} />
                 <Button
                   type="button"
                   onClick={shareProduct}
@@ -592,21 +502,13 @@ export default function ProductDetail() {
             From the same collection
           </Typography>
           <Box sx={{ mt: 5, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 309px))" }, gap: { xs: 2, md: 3 } }}>
-            {relatedProducts.map((item) => {
-              const saved = wishlistIds.includes(String(item.id));
-              const updating = updatingWishlistIds.includes(String(item.id));
-              const eyebrow = item.fabric || item.material || item.category_name || "";
-              return (
-                <CollectionCard
-                  key={item.id}
-                  item={item}
-                  saved={saved}
-                  updating={updating}
-                  onToggle={() => toggleWishlist(item)}
-                  eyebrow={eyebrow}
-                />
-              );
-            })}
+            {relatedProducts.map((item) => (
+              <CollectionCard
+                key={item.id}
+                item={item}
+                eyebrow={item.fabric || item.material || item.category_name || ""}
+              />
+            ))}
           </Box>
         </Box>}
         </Box>

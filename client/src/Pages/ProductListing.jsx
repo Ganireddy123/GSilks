@@ -1,24 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSelector } from "react-redux";
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Drawer from "@mui/material/Drawer";
 import FormControl from "@mui/material/FormControl";
-import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import Skeleton from "@mui/material/Skeleton";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import FavoriteIcon from "@mui/icons-material/Favorite";
-import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import FilterListOutlinedIcon from "@mui/icons-material/FilterListOutlined";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import Navbar from "../Components/Home/NavBar";
 import Footer from "../Components/Home/Footer";
-import AppAPI, { resolveAssetUrl } from "../API";
+import AppAPI from "../API";
+import WishlistButton from "../Components/WishlistButton";
+import ProductImageGallery from "../Components/ProductImageGallery";
 import { usePageRefresh } from "../Components/PageRefreshContext";
 
 const PAGE_SIZE = 100;
@@ -59,12 +57,6 @@ async function fetchCatalogue() {
     ],
     total: Number(firstPage.data?.pagination?.totalItems || 0),
   };
-}
-
-function getImage(product) {
-  const image = product.images?.[0] || product.image_url;
-  if (!image || String(image).includes("example.com")) return "";
-  return resolveAssetUrl(typeof image === "string" ? image : image.url || image.image_url);
 }
 
 function FilterSection({ title, children }) {
@@ -227,7 +219,7 @@ const priceInputSx = {
   },
 };
 
-function CatalogueCard({ product, saved, saving, onWishlist }) {
+function CatalogueCard({ product }) {
   const stock = Number(product.stock_quantity ?? product.stock ?? 0);
   const price = Number(product.price || 0);
   const mrp = Number(product.compare_at_price ?? product.original_price ?? 0);
@@ -242,14 +234,10 @@ function CatalogueCard({ product, saved, saving, onWishlist }) {
         : null;
   const title = product.name || "";
   const fabric = product.fabric || product.material || "";
-  const image = getImage(product);
   const href = `/product/${encodeURIComponent(product.slug || product.id)}`;
 
   return (
-    <Box
-      component={RouterLink}
-      to={href}
-      sx={{
+    <Box sx={{
         display: "flex",
         minWidth: 0,
         flexDirection: "column",
@@ -258,46 +246,30 @@ function CatalogueCard({ product, saved, saving, onWishlist }) {
         "&:focus-visible": { outline: `1px solid ${COLORS.maroon}`, outlineOffset: 2 },
       }}
     >
-      <Box sx={{ position: "relative", aspectRatio: "3 / 4", overflow: "hidden", bgcolor: COLORS.placeholder }}>
-        {image
-          ? <Box component="img" src={image} alt={title} loading="lazy" sx={{ display: "block", width: "100%", height: "100%", objectFit: "cover", transition: "opacity 160ms ease", "&:hover": { opacity: 0.95 } }} />
-          : <Box role="img" aria-label={`${title}: image unavailable`} sx={{ width: "100%", height: "100%", bgcolor: COLORS.placeholder }} />}
+      <Box sx={{ position: "relative", overflow: "hidden", bgcolor: COLORS.placeholder }}>
+        <ProductImageGallery product={product} aspectRatio="3 / 4" />
         {badge && (
           <Box sx={{ position: "absolute", top: 16, left: 16, px: 1.75, py: 0.625, bgcolor: badge.background, color: badge.color, fontFamily: SANS, fontSize: 14, fontWeight: 600, lineHeight: 1.2 }}>
             {badge.label}
           </Box>
         )}
-        <IconButton
-          type="button"
-          aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
-          aria-pressed={saved}
-          disabled={saving}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onWishlist(product);
-          }}
-          sx={{
+        <WishlistButton product={product} sx={{
             position: "absolute",
             top: 16,
             right: 16,
             width: 40,
             height: 40,
             bgcolor: COLORS.heart,
-            color: saved ? COLORS.maroon : COLORS.ink,
             "&:hover": { bgcolor: COLORS.heart },
             "&:focus-visible": { outline: `1px solid ${COLORS.maroon}`, outlineOffset: 2 },
-          }}
-        >
-          {saved ? <FavoriteIcon sx={{ fontSize: 20 }} /> : <FavoriteBorderIcon sx={{ fontSize: 20 }} />}
-        </IconButton>
+          }} />
       </Box>
 
       <Box sx={{ display: "flex", flex: 1, flexDirection: "column", mt: 2.5 }}>
         <Typography sx={{ color: COLORS.muted, fontFamily: SANS, fontSize: 13, fontWeight: 400, letterSpacing: "0.2em", lineHeight: 1.5, textTransform: "uppercase" }}>
           {fabric}
         </Typography>
-        <Typography component="span" sx={{ mt: 1, color: COLORS.ink, fontFamily: SERIF, fontSize: 24, fontWeight: 400, lineHeight: 1.4 }}>
+        <Typography component={RouterLink} to={href} sx={{ mt: 1, color: COLORS.ink, fontFamily: SERIF, fontSize: 24, fontWeight: 400, lineHeight: 1.4, textDecoration: "none", "&:hover": { color: COLORS.maroon } }}>
           {title}
         </Typography>
         <Box sx={{ mt: 1.5, display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 1.25 }}>
@@ -337,14 +309,11 @@ export default function ProductListing() {
   const navigate = useNavigate();
   const { slug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isLoggedIn = useSelector((state) => Boolean(state.auth.token));
   const [products, setProducts] = useState([]);
   const [totalCatalogue, setTotalCatalogue] = useState(0);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [wishlistIds, setWishlistIds] = useState([]);
-  const [savingWishlistIds, setSavingWishlistIds] = useState([]);
   const [priceError, setPriceError] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -381,20 +350,6 @@ export default function ProductListing() {
       });
     return () => { active = false; };
   }, [refreshVersion]);
-
-  useEffect(() => {
-    if (!isLoggedIn) {
-      Promise.resolve().then(() => setWishlistIds([]));
-      return undefined;
-    }
-    let active = true;
-    AppAPI.getWishlist.get()
-      .then((result) => {
-        if (active) setWishlistIds((result.data?.items || []).map((item) => String(item.product_id)));
-      })
-      .catch((requestError) => { if (active) setError(requestError.message); });
-    return () => { active = false; };
-  }, [isLoggedIn, refreshVersion]);
 
   const collections = useMemo(() => {
     const collectionMap = new Map();
@@ -516,29 +471,6 @@ export default function ProductListing() {
     if (Object.hasOwn(update, "collection") && !update.collection && !slug) setFiltersOpen(false);
   };
 
-  const toggleWishlist = async (product) => {
-    if (!isLoggedIn) {
-      navigate("/login", { state: { from: location } });
-      return;
-    }
-    const productId = String(product.id);
-    if (savingWishlistIds.includes(productId)) return;
-    const alreadySaved = wishlistIds.includes(productId);
-    setSavingWishlistIds((current) => [...current, productId]);
-    try {
-      if (alreadySaved) await AppAPI.removeWishlistItem.delete({ productId: product.id });
-      else await AppAPI.addWishlistItem.post(undefined, { productId: product.id });
-      setWishlistIds((current) => alreadySaved
-        ? current.filter((savedId) => savedId !== productId)
-        : [...current, productId]);
-      window.dispatchEvent(new Event("gsilks:wishlist-updated"));
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSavingWishlistIds((current) => current.filter((savingId) => savingId !== productId));
-    }
-  };
-
   const selectedCollection = collections.find((item) => item.slug === filters.collection);
   const heading = location.pathname === "/new-arrivals"
     ? "New arrivals"
@@ -657,13 +589,7 @@ export default function ProductListing() {
               ) : visibleProducts.length ? (
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2,minmax(0,1fr))", md: "repeat(3,minmax(0,1fr))", lg: "repeat(4,minmax(0,1fr))" }, columnGap: { xs: 2, md: 4.375 }, rowGap: { xs: 4, md: 7.5 }, alignItems: "start" }}>
                   {visibleProducts.map((product) => (
-                    <CatalogueCard
-                      key={product.id}
-                      product={product}
-                      saved={wishlistIds.includes(String(product.id))}
-                      saving={savingWishlistIds.includes(String(product.id))}
-                      onWishlist={toggleWishlist}
-                    />
+                    <CatalogueCard key={product.id} product={product} />
                   ))}
                 </Box>
               ) : (

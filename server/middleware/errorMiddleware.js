@@ -11,8 +11,14 @@ const errorMiddleware = (err, req, res, next) => {
   let statusCode = 500;
   let message = 'Something went wrong on the server.';
   let errors = ['Unexpected server error.'];
+  let publicCode = err && err.publicCode;
 
-  if (err && typeof err.statusCode === 'number' && err.statusCode < 500) {
+  if (err && err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Request body must be valid JSON.';
+    errors = ['The request body contains malformed JSON.'];
+    publicCode = 'BAD_REQUEST';
+  } else if (err && typeof err.statusCode === 'number' && err.statusCode < 500) {
     statusCode = err.statusCode;
     message = err.message;
     if (Array.isArray(err.errors) && err.errors.length) {
@@ -92,7 +98,7 @@ const errorMiddleware = (err, req, res, next) => {
     errors = ['Unexpected server error.'];
   }
 
-  return sendError(res, statusCode, message, errors);
+  return sendError(res, statusCode, message, errors, publicCode);
 };
 
 module.exports = errorMiddleware;

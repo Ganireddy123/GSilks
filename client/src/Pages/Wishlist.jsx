@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
-import { useDispatch } from "react-redux";
+import { useState } from "react";
+import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -10,49 +10,31 @@ import Typography from "@mui/material/Typography";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import Navbar from "../Components/Home/NavBar";
 import Footer from "../Components/Home/Footer";
+import ProductImageGallery from "../Components/ProductImageGallery";
+import AppAPI from "../API";
 import { setCart } from "../State/slices/cartSlice";
-import AppAPI, { resolveAssetUrl } from "../API";
 import { ACCOUNT_COLORS, ACCOUNT_SANS, ACCOUNT_SERIF, accountPrimaryButtonSx } from "../Components/accountDesign";
-import { usePageRefresh } from "../Components/PageRefreshContext";
+import useWishlist from "../State/useWishlist";
 
 const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
-function getWishlistImage(item) {
-  const image = item.images?.[0] || item.image_url;
-  const source = typeof image === "string" ? image : image?.url || image?.image_url;
-  return source && !source.includes("example.com") ? resolveAssetUrl(source) : "";
-}
-
 export default function Wishlist() {
-  const refreshVersion = usePageRefresh();
   const dispatch = useDispatch();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const location = useLocation();
+  const token = useSelector((state) => state.auth.token);
+  const syncing = useSelector((state) => state.wishlist.syncing);
+  const initialized = useSelector((state) => state.wishlist.initialized);
+  const { items, pendingIds, removeFromWishlist } = useWishlist();
   const [busyIds, setBusyIds] = useState([]);
-
-  useEffect(() => {
-    let active = true;
-    AppAPI.getWishlist.get()
-      .then((result) => {
-        if (active) setItems(result.data?.items || []);
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, [refreshVersion]);
+  const [error, setError] = useState("");
+  const loading = Boolean(token && (syncing || !initialized));
 
   const remove = async (productId) => {
     setError("");
     setBusyIds((current) => [...current, String(productId)]);
     try {
-      const result = await AppAPI.removeWishlistItem.delete({ productId });
-      setItems(result.data?.items || []);
-      window.dispatchEvent(new Event("gsilks:wishlist-updated"));
+      await removeFromWishlist(productId);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -61,16 +43,18 @@ export default function Wishlist() {
   };
 
   const moveToBag = async (item) => {
-    const productId = item.product_id;
+    if (!token) {
+      navigate("/login", { state: { from: location } });
+      return;
+    }
+    const productId = item.product_id ?? item.id;
     setError("");
     setBusyIds((current) => [...current, String(productId)]);
     try {
       const result = await AppAPI.addToCart.post(undefined, { productId, quantity: 1 });
       if (!result.data?.cart) throw new Error("The cart could not be updated. Please try again.");
       dispatch(setCart(result.data.cart));
-      const wishlistResult = await AppAPI.removeWishlistItem.delete({ productId });
-      setItems(wishlistResult.data?.items || []);
-      window.dispatchEvent(new Event("gsilks:wishlist-updated"));
+      setError("");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -111,29 +95,26 @@ export default function Wishlist() {
           ) : (
             <Grid container spacing={{ xs: 2, sm: 3 }} sx={{ mt: { xs: 3, md: 4 } }}>
               {items.map((item) => {
-                const image = getWishlistImage(item);
-                const id = String(item.product_id);
+                const id = String(item.product_id ?? item.id);
                 const stock = Number(item.stock_quantity || 0);
+                const name = item.product_name || item.name || "GSILKS saree";
+                const product = { ...item, id, name, slug: item.product_slug || item.slug };
                 return (
                   <Grid key={item.id} size={{ xs: 6, sm: 4, md: 3 }}>
                     <Box sx={{ minWidth: 0 }}>
-                      <Box sx={{ position: "relative", aspectRatio: "3 / 4", bgcolor: "#F1ECE5", overflow: "hidden" }}>
-                        {image ? (
-                          <Box component="img" src={image} alt={item.product_name || "Saved saree"} loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                        ) : (
-                          <Box role="img" aria-label={`${item.product_name || "Saree"} image unavailable`} sx={{ width: "100%", height: "100%" }} />
-                        )}
+                      <Box sx={{ position: "relative", bgcolor: "#F1ECE5", overflow: "hidden" }}>
+                        <ProductImageGallery product={product} aspectRatio="3 / 4" />
                         <IconButton
-                          aria-label={`Remove ${item.product_name || "saree"} from wishlist`}
-                          disabled={busyIds.includes(id)}
-                          onClick={() => remove(item.product_id)}
+                          aria-label={`Remove ${name} from wishlist`}
+                          disabled={busyIds.includes(id) || pendingIds.includes(id)}
+                          onClick={() => remove(item.product_id ?? item.id)}
                           sx={{ position: "absolute", top: 12, right: 12, width: 40, height: 40, bgcolor: "rgba(250,247,242,0.94)", color: ACCOUNT_COLORS.maroon, "&:hover": { bgcolor: "#FFFFFF" } }}
                         >
                           <FavoriteBorderIcon sx={{ fontSize: 20 }} />
                         </IconButton>
                       </Box>
-                      <Typography component={RouterLink} to={`/product/${item.product_slug || item.product_id}`} sx={{ display: "block", mt: 2, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SERIF, fontSize: 23, lineHeight: 1.25, textDecoration: "none", "&:hover": { color: ACCOUNT_COLORS.maroon } }}>
-                        {item.product_name}
+                      <Typography component={RouterLink} to={`/product/${product.slug || id}`} sx={{ display: "block", mt: 2, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SERIF, fontSize: 23, lineHeight: 1.25, textDecoration: "none", "&:hover": { color: ACCOUNT_COLORS.maroon } }}>
+                        {name}
                       </Typography>
                       <Typography sx={{ mt: 1, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SANS, fontSize: 16, fontWeight: 500 }}>
                         {money(item.price)}
@@ -147,7 +128,10 @@ export default function Wishlist() {
                         {stock > 0 ? `${stock} in stock` : "Currently unavailable"}
                       </Typography>
                       <Button disabled={stock < 1 || busyIds.includes(id)} onClick={() => moveToBag(item)} sx={{ ...accountPrimaryButtonSx, mt: 1.75, width: "100%", px: 1, fontSize: 14 }}>
-                        {busyIds.includes(id) ? "Adding…" : "Move to bag"}
+                        {busyIds.includes(id) ? "Adding…" : token ? "Add to bag" : "Sign in to add to bag"}
+                      </Button>
+                      <Button component={RouterLink} to={`/product/${product.slug || id}`} variant="outlined" sx={{ mt: 1, width: "100%", borderRadius: 0, borderColor: ACCOUNT_COLORS.border, color: ACCOUNT_COLORS.ink, fontFamily: ACCOUNT_SANS, textTransform: "none" }}>
+                        View product
                       </Button>
                     </Box>
                   </Grid>

@@ -10,6 +10,8 @@ import Snackbar from "@mui/material/Snackbar";
 import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import AddPhotoAlternateOutlinedIcon from "@mui/icons-material/AddPhotoAlternateOutlined";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import AppAPI, { resolveAssetUrl } from "../API";
 import { setAdminError, setAdminLoading, setAdminResource } from "../State/slices/adminSlice";
 import { AdminCard, AdminEmpty, AdminPage, AdminPageHeader } from "../Components/Admin/adminUi";
@@ -54,6 +56,11 @@ const productToForm = (product) => ({
   is_new_arrival: Boolean(product.is_new_arrival),
   status: product.status || (product.is_active ? "active" : "archived"),
 });
+
+const savedImageOrder = (images) => (images || []).map((image) => ({
+  type: "saved",
+  url: typeof image === "string" ? image : image?.url || image?.image_url,
+})).filter((image) => image.url);
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
@@ -121,6 +128,7 @@ export default function AdminProducts() {
   const fileRef = useRef(null);
   const [selectedImages, setSelectedImages] = useState([]);
   const [previewImageUrls, setPreviewImageUrls] = useState([]);
+  const [imageOrder, setImageOrder] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const isFormRoute = /\/products\/(new|add|[^/]+\/edit)$/.test(location.pathname);
   const routeProduct = routeProductId
@@ -130,6 +138,7 @@ export default function AdminProducts() {
     ? productToForm(routeProduct)
     : form;
   const effectiveEditingId = editingId || routeProductId;
+  const orderedImageEntries = imageOrder ?? savedImageOrder(currentForm.images);
 
   useEffect(() => {
     fetchAdminResource(dispatch, "products", "adminProducts", "products");
@@ -159,18 +168,38 @@ export default function AdminProducts() {
     setFormEdited(true);
   };
   const removeImage = (index) => {
-    const savedImages = currentForm.images || [];
-    if (index < savedImages.length) {
-      const images = savedImages.filter((_, imageIndex) => imageIndex !== index);
+    const entry = orderedImageEntries[index];
+    if (!entry) return;
+    if (entry.type === "saved") {
+      const images = (currentForm.images || []).filter((image) => {
+        const url = typeof image === "string" ? image : image?.url || image?.image_url;
+        return url !== entry.url;
+      });
       setForm({ ...currentForm, images, image_url: images[0] || "" });
       setFormEdited(true);
+      setImageOrder((current) => (current ?? savedImageOrder(currentForm.images))
+        .filter((_, imageIndex) => imageIndex !== index));
       return;
     }
-    const localIndex = index - savedImages.length;
+    const localIndex = entry.index;
     const previewUrl = previewImageUrls[localIndex];
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedImages((files) => files.filter((_, fileIndex) => fileIndex !== localIndex));
     setPreviewImageUrls((urls) => urls.filter((_, urlIndex) => urlIndex !== localIndex));
+    setImageOrder((current) => (current ?? savedImageOrder(currentForm.images))
+      .filter((_, imageIndex) => imageIndex !== index)
+      .map((image) => image.type === "upload" && image.index > localIndex
+        ? { ...image, index: image.index - 1 }
+        : image));
+  };
+  const moveImage = (index, direction) => {
+    const destination = index + direction;
+    if (destination < 0 || destination >= orderedImageEntries.length) return;
+    setImageOrder((current) => {
+      const reordered = [...(current ?? savedImageOrder(currentForm.images))];
+      [reordered[index], reordered[destination]] = [reordered[destination], reordered[index]];
+      return reordered;
+    });
   };
 
   const openAdd = useCallback(() => {
@@ -179,6 +208,7 @@ export default function AdminProducts() {
     setFormEdited(false);
     setSelectedImages([]);
     setPreviewImageUrls([]);
+    setImageOrder([]);
     setUploadingImage(false);
     setNotice("");
     navigate("/admin/products/new");
@@ -191,6 +221,7 @@ export default function AdminProducts() {
     setFormEdited(false);
     setSelectedImages([]);
     setPreviewImageUrls([]);
+    setImageOrder(null);
     setUploadingImage(false);
     if (isFormRoute) navigate("/admin/products");
   };
@@ -201,7 +232,9 @@ export default function AdminProducts() {
     setPreviewImageUrls([]);
     setUploadingImage(false);
     setNotice("");
-    setForm(productToForm(product));
+    const nextForm = productToForm(product);
+    setForm(nextForm);
+    setImageOrder(savedImageOrder(nextForm.images));
     setFormEdited(false);
     navigate(`/admin/products/${product.id}/edit`);
   }, [navigate]);
@@ -216,6 +249,10 @@ export default function AdminProducts() {
     setNotice("");
     setSelectedImages((current) => [...current, ...files]);
     setPreviewImageUrls((current) => [...current, ...files.map((file) => URL.createObjectURL(file))]);
+    setImageOrder((current) => [
+      ...(current ?? savedImageOrder(currentForm.images)),
+      ...files.map((_, index) => ({ type: "upload", index: selectedImages.length + index })),
+    ]);
   };
 
   const submit = (event) => {
@@ -230,6 +267,9 @@ export default function AdminProducts() {
       return;
     }
 
+    const orderedSavedImages = orderedImageEntries
+      .filter((entry) => entry.type === "saved")
+      .map((entry) => entry.url);
     const productData = {
       category_id: fields.category_id,
       name: String(fields.name || "").trim(),
@@ -239,8 +279,8 @@ export default function AdminProducts() {
       stock: fields.stock,
       stock_quantity: fields.stock,
       description: fields.description || "",
-      image_url: fields.images?.[0] || fields.image_url || "",
-      images: fields.images || [],
+      image_url: orderedSavedImages[0] || "",
+      images: orderedSavedImages,
       material: fields.material || "",
       fabric: fields.fabric || fields.material || "",
       weave: fields.weave || "",
@@ -258,6 +298,7 @@ export default function AdminProducts() {
       let payload = productData;
       if (selectedImages.length) {
         payload = new FormData();
+        payload.append("imageOrder", JSON.stringify(orderedImageEntries));
         Object.entries(productData).forEach(([key, value]) => payload.append(
           key,
           typeof value === "object" ? JSON.stringify(value) : String(value ?? "")
@@ -488,14 +529,26 @@ export default function AdminProducts() {
                   Up to 6 images. The first one is used on the catalogue card. Images are stored publicly so the storefront can display them.
                 </Typography>
                 <Box sx={{ mt: "20px", display: "flex", flexWrap: "wrap", gap: "16px" }}>
-                  {[...currentForm.images.map((image) => resolveAssetUrl(image)), ...previewImageUrls].map((image, index) => (
-                    <Box key={`${image}-${index}`} sx={{ position: "relative", width: 168, height: 224, bgcolor: "#F1EAE0" }}>
+                  {orderedImageEntries.map((entry, index) => {
+                    const image = entry.type === "saved"
+                      ? resolveAssetUrl(entry.url)
+                      : previewImageUrls[entry.index];
+                    return (
+                    <Box key={`${entry.type}-${entry.type === "saved" ? entry.url : entry.index}`} sx={{ position: "relative", width: 168, height: 224, bgcolor: "#F1EAE0" }}>
                       <Box component="img" src={image} alt={`Saree photograph ${index + 1}`} sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       {index === 0 && <Box sx={{ position: "absolute", left: 8, bottom: 8, px: "7px", py: "3px", bgcolor: "#fff", color: INK, fontSize: 10, letterSpacing: "0.12em" }}>COVER</Box>}
-                      <Box component="button" type="button" onClick={() => removeImage(index)} aria-label={`Remove photograph ${index + 1}`} sx={{ position: "absolute", right: 7, top: 7, width: 26, height: 26, border: 0, borderRadius: "50%", bgcolor: "#fff", color: INK, cursor: "pointer" }}>×</Box>
+                      <Box sx={{ position: "absolute", right: 7, top: 7, display: "flex", gap: 0.5 }}>
+                        <Box component="button" type="button" disabled={index === 0} onClick={() => moveImage(index, -1)} aria-label={`Move photograph ${index + 1} earlier`} sx={{ width: 26, height: 26, p: 0, border: 0, borderRadius: "50%", bgcolor: "#fff", color: INK, cursor: index === 0 ? "default" : "pointer", opacity: index === 0 ? 0.45 : 1 }}>
+                          <ArrowUpwardIcon sx={{ fontSize: 15 }} />
+                        </Box>
+                        <Box component="button" type="button" disabled={index === orderedImageEntries.length - 1} onClick={() => moveImage(index, 1)} aria-label={`Move photograph ${index + 1} later`} sx={{ width: 26, height: 26, p: 0, border: 0, borderRadius: "50%", bgcolor: "#fff", color: INK, cursor: index === orderedImageEntries.length - 1 ? "default" : "pointer", opacity: index === orderedImageEntries.length - 1 ? 0.45 : 1 }}>
+                          <ArrowDownwardIcon sx={{ fontSize: 15 }} />
+                        </Box>
+                        <Box component="button" type="button" onClick={() => removeImage(index)} aria-label={`Remove photograph ${index + 1}`} sx={{ width: 26, height: 26, p: 0, border: 0, borderRadius: "50%", bgcolor: "#fff", color: INK, cursor: "pointer" }}>×</Box>
+                      </Box>
                     </Box>
-                  ))}
-                  {currentForm.images.length + selectedImages.length < 6 && (
+                  );})}
+                  {orderedImageEntries.length < 6 && (
                     <Box
                       role="button"
                       tabIndex={0}
@@ -510,7 +563,7 @@ export default function AdminProducts() {
                   <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onPickImage} />
                 </Box>
                 <Typography sx={{ mt: "12px", color: MUTED, fontSize: 14 }}>
-                  {`${currentForm.images.length + selectedImages.length} of 6 images selected`}
+                  {`${orderedImageEntries.length} of 6 images selected`}
                 </Typography>
               </AdminCard>
             </Box>

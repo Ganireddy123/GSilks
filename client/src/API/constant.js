@@ -17,6 +17,7 @@ export const publicEndPoints = new Map([
   ["getStoreSettings", { path: "/storefront/settings", methods: ["get"] }],
   ["subscribeNewsletter", { path: "/storefront/newsletter", methods: ["post"] }],
   ["chatMessage", { path: "/chat/message", methods: ["post"] }],
+  ["chatTranslate", { path: "/chat/translate", methods: ["post"] }],
 ]);
 
 export const privateEndPoints = new Map([

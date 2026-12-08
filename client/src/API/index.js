@@ -50,11 +50,19 @@ async function fetcher(method, key, inputEndpoint, inputParams, body, requestOpt
       params: Object.keys(queryParams).length ? queryParams : undefined,
       data: body,
       ...requestOptions,
+      timeout: requestOptions.timeout ?? 30000,
     });
     return response.data;
   } catch (error) {
-    const message = error.response?.data?.message || error.message || "Could not connect to the GSilks server.";
-    throw new Error(message, { cause: error });
+    const timedOut = ["ECONNABORTED", "ETIMEDOUT"].includes(error.code);
+    const message = error.response?.data?.message
+      || (timedOut ? "The request timed out. Please try again." : error.message)
+      || "Could not connect to the GSilks server.";
+    const requestError = new Error(message, { cause: error });
+    requestError.code = error.response?.data?.code || (timedOut ? "TIMEOUT" : error.response ? undefined : "NETWORK_ERROR");
+    requestError.status = error.response?.status;
+    requestError.retryAfter = error.response?.headers?.["retry-after"];
+    throw requestError;
   }
 }
 

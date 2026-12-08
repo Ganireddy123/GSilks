@@ -6,12 +6,14 @@ const sendSuccess = (res, statusCode = 200, message, data = {}) => {
   });
 };
 
-const sendError = (res, statusCode = 400, message, errors = []) => {
-  return res.status(statusCode).json({
+const sendError = (res, statusCode = 400, message, errors = [], code) => {
+  const response = {
     success: false,
     message,
     errors
-  });
+  };
+  if (code) response.code = code;
+  return res.status(statusCode).json(response);
 };
 
 module.exports = {

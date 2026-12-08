@@ -5,6 +5,7 @@ const chatRateLimit = require('../middleware/chatRateLimit');
 const ChatRoutes = () => {
   const router = express.Router();
   router.post('/message', chatRateLimit, controller.message);
+  router.post('/translate', chatRateLimit, controller.translate);
   return router;
 };
 

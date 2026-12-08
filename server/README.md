@@ -80,7 +80,7 @@ server/
 
 Before starting this backend, ensure you have:
 
-- Node.js 18+ installed
+- Node.js 22+ installed (required by the Google Gen AI SDK)
 - MySQL 8.0+ installed and running locally
 - A MySQL user with permission to create and modify databases
 - A terminal with access to MySQL CLI or MySQL Workbench
@@ -172,6 +172,9 @@ DB_NAME=defaultdb
 JWT_SECRET=replace_with_a_long_secure_random_secret
 JWT_EXPIRES_IN=7d
 
+GEMINI_API_KEY=your_server_side_gemini_api_key
+GEMINI_MODEL=gemini-3.1-flash-lite
+
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
@@ -183,6 +186,10 @@ STRIPE_PAYMENT_METHOD_TYPES=card,upi
 ```
 
 Stripe stays unavailable until the store owner configures the secret key and webhook signing secret. Configure the Stripe webhook URL as `https://<api-host>/api/payment/webhook` and subscribe to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, and `charge.refunded`. Never mark an online order paid from a browser redirect; the signed webhook is authoritative.
+
+The shopping assistant uses the server-side Google Gen AI SDK. Set both `GEMINI_API_KEY` and `GEMINI_MODEL` to values enabled for the deployment; the service does not select a model when `GEMINI_MODEL` is missing. For resilience to temporary model outages, optionally set `GEMINI_FALLBACK_MODEL` to a different model enabled for the same key. The service retries temporary primary-model failures before using the configured fallback. Never add these values to the frontend environment or commit a real key.
+
+The Express app trusts one reverse-proxy hop to determine the client IP for chat rate limiting. Production ingress should use exactly one trusted proxy hop.
 
 For an existing database created from the earlier schema, take a backup and run `database/migrate_storefront_features.sql` once. The migration targets `defaultdb`; do not run it after the current fresh-install schema.
 

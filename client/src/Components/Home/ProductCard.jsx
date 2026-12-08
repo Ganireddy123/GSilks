@@ -4,17 +4,16 @@ import { useDispatch, useSelector } from "react-redux";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Grid from "@mui/material/Grid";
-import IconButton from "@mui/material/IconButton";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import Alert from "@mui/material/Alert";
 import { setCart } from "../../State/slices/cartSlice";
 import { setProducts, setProductsError, setProductsLoading } from "../../State/slices/productsSlice";
-import { resolveAssetUrl } from "../../API";
 import AppAPI from "../../API";
 import { usePageRefresh } from "../PageRefreshContext";
+import ProductImageGallery from "../ProductImageGallery";
+import WishlistButton from "../WishlistButton";
 
 const COLORS = {
   bg: "#F6F2EA",
@@ -42,8 +41,6 @@ export function ProductCard({ product }) {
     ? `${Math.round(((originalPrice - price) / originalPrice) * 100)}% OFF`
     : product.is_new_arrival ? "NEW ARRIVAL" : "";
   const inStock = Number(product.stock_quantity ?? product.stock ?? 0) > 0;
-  const imageUrl = product.images?.[0] || product.image_url || product.image;
-  const image = imageUrl?.includes("example.com") ? "" : resolveAssetUrl(imageUrl);
   const detailsPath = `/product/${encodeURIComponent(product.slug || product.id)}`;
 
   const handleAddToCart = () => {
@@ -67,25 +64,11 @@ export function ProductCard({ product }) {
     }
   };
 
-  const handleWishlist = () => {
-    if (!isLoggedIn) {
-      navigate("/login");
-      return;
-    }
-    AppAPI.addWishlistItem.post(undefined, { productId: product.id })
-      .then(() => setFeedback("Saved to wishlist"))
-      .catch((e) => setFeedback(e.message));
-  };
-
   return (
     <Box>
       {/* Image */}
       <Box sx={{ position: "relative", aspectRatio: "3 / 4", mb: 1.5, overflow: "hidden", bgcolor: "#EEE9DF" }}>
-        <Box component={Link} to={detailsPath} aria-label={`View ${name}`} sx={{ position: "absolute", inset: 0 }}>
-          {image
-            ? <Box component="img" src={image} alt={name} loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover", transition: "transform 300ms ease", "&:hover": { transform: "scale(1.025)" } }} />
-            : <Box role="img" aria-label={`${name}: image unavailable`} sx={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "text.secondary" }}>Image unavailable</Box>}
-        </Box>
+        <ProductImageGallery product={product} aspectRatio="3 / 4" />
         {discount && <Chip
           label={discount}
           size="small"
@@ -101,10 +84,7 @@ export function ProductCard({ product }) {
             height: 24,
           }}
         />}
-        <IconButton
-          aria-label="Save to wishlist"
-          onClick={handleWishlist}
-          sx={{
+        <WishlistButton product={product} sx={{
             position: "absolute",
             top: 10,
             right: 10,
@@ -112,10 +92,7 @@ export function ProductCard({ product }) {
             width: 32,
             height: 32,
             "&:hover": { bgcolor: "#fff" },
-          }}
-        >
-          <FavoriteBorderIcon sx={{ fontSize: 16, color: COLORS.ink }} />
-        </IconButton>
+          }} iconSize={16} />
       </Box>
 
       {/* Details */}

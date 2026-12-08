@@ -15,11 +15,26 @@ const adminRoutes = require('./routes/adminRoutes');
 const storefrontRoutes = require('./routes/storefrontRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const { validateGeminiConfiguration } = require('./services/chatService');
 const { webhook: stripeWebhook } = require('./controllers/paymentController');
 const notFoundMiddleware = require('./middleware/notFoundMiddleware');
 const errorMiddleware = require('./middleware/errorMiddleware');
 
+const geminiConfiguration = validateGeminiConfiguration();
+if (!geminiConfiguration.valid) {
+  console.warn('[chat] Gemini configuration check failed', { code: geminiConfiguration.code });
+}
+
 const app = express();
+app.set('trust proxy', 1);
+const expectedClientUrl = 'https://g-silks.vercel.app';
+if (!process.env.CLIENT_URL) {
+  console.warn('[startup] CLIENT_URL is unset; production browser requests may be blocked by CORS.');
+} else if (process.env.CLIENT_URL.endsWith('/')) {
+  console.warn('[startup] CLIENT_URL has a trailing slash; set it to the exact Vercel origin.');
+} else if (process.env.CLIENT_URL !== expectedClientUrl) {
+  console.warn('[startup] CLIENT_URL does not match the production Vercel origin.');
+}
 const registeredApiEndpoints = [
   { method: 'GET', path: '/api/health' }
 ];

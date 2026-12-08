@@ -108,6 +108,7 @@ export default function Navbar() {
   const dispatch = useDispatch();
   const auth = useSelector((state) => state.auth);
   const cartCount = useSelector((state) => Number(state.cart.itemCount || 0));
+  const wishlistCount = useSelector((state) => state.wishlist.items.length);
   const isLoggedIn = Boolean(auth.token);
   const isAdmin = auth.user?.role === "ADMIN";
 
@@ -197,8 +198,10 @@ export default function Navbar() {
             <Box sx={{ display: "none", "@media (min-width:768px)": { display: "block" }, "@media (min-width:768px) and (max-width:1199px)": { "& form[role=search]": { width: 220 } } }}>
               <SearchForm onSearch={search} />
             </Box>
-            <IconButton aria-label="Wishlist" component={RouterLink} to="/wishlist" sx={{ color: "var(--color-ink)" }}>
-              <FavoriteBorderIcon sx={{ fontSize: 19 }} />
+            <IconButton aria-label={`Wishlist${wishlistCount ? `, ${wishlistCount} saved` : ""}`} component={RouterLink} to="/wishlist" sx={{ color: "var(--color-ink)" }}>
+              <Badge badgeContent={wishlistCount} color="primary" invisible={!wishlistCount} sx={{ "& .MuiBadge-badge": { minWidth: 16, height: 16, fontSize: 10, bgcolor: "var(--color-maroon)" } }}>
+                <FavoriteBorderIcon sx={{ fontSize: 19 }} />
+              </Badge>
             </IconButton>
             {isLoggedIn ? (
               <>

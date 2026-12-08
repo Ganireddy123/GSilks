@@ -2,6 +2,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const ProductService = require('../services/productService');
 const { uploadProductImage } = require('../services/uploadService');
 const { sendSuccess } = require('../utils/responseHandler');
+const ApiError = require('../utils/ApiError');
 
 const getAllProducts = asyncHandler(async (req, res) => {
   const filters = {
@@ -68,22 +69,56 @@ const parseImages = (value, fallback = []) => {
   return fallback;
 };
 
-const resolveProductImages = async (req, existing = null) => {
-  const uploaded = await Promise.all((req.productImageFiles || (req.file ? [req.file] : [])).map(uploadProductImage));
-  const currentImages = existing?.images?.length ? existing.images : (existing?.image_url ? [existing.image_url] : []);
-  const incomingImages = parseImages(req.body.images, req.body.image_url ? [req.body.image_url] : currentImages);
-  const images = [...incomingImages, ...uploaded].filter((image, index, list) => list.indexOf(image) === index);
+const parseImageOrder = (value) => {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    throw new ApiError(400, 'Image ordering is invalid.');
+  }
+  throw new ApiError(400, 'Image ordering is invalid.');
+};
+
+const orderProductImages = (incomingImages, uploaded, imageOrder) => {
+  let orderedImages;
+  if (imageOrder) {
+    const usedUploads = new Set();
+    orderedImages = imageOrder.map((entry) => {
+      if (entry?.type === 'saved' && typeof entry.url === 'string' && incomingImages.includes(entry.url)) {
+        return entry.url;
+      }
+      if (entry?.type === 'upload' && Number.isInteger(entry.index) && uploaded[entry.index]) {
+        usedUploads.add(entry.index);
+        return uploaded[entry.index];
+      }
+      throw new ApiError(400, 'Image ordering contains an invalid image reference.');
+    });
+    if (usedUploads.size !== uploaded.length) {
+      throw new ApiError(400, 'Every uploaded image must have an order position.');
+    }
+  } else {
+    orderedImages = [...incomingImages, ...uploaded];
+  }
+  const images = orderedImages.filter((image, index, list) => list.indexOf(image) === index);
   if (images.length > 6) {
-    const ApiError = require('../utils/ApiError');
     throw new ApiError(400, 'A product can have up to 6 images.');
   }
   return images;
 };
 
+const resolveProductImages = async (req, existing = null) => {
+  const uploaded = await Promise.all((req.productImageFiles || (req.file ? [req.file] : [])).map(uploadProductImage));
+  const currentImages = existing?.images?.length ? existing.images : (existing?.image_url ? [existing.image_url] : []);
+  const incomingImages = parseImages(req.body.images, req.body.image_url ? [req.body.image_url] : currentImages);
+  const imageOrder = parseImageOrder(req.body.imageOrder);
+  return orderProductImages(incomingImages, uploaded, imageOrder);
+};
+
 const createProduct = asyncHandler(async (req, res) => {
   const images = await resolveProductImages(req);
   if (!images.length) {
-    const ApiError = require('../utils/ApiError');
     throw new ApiError(400, 'At least one product image is required.');
   }
   const service = ProductService();
@@ -103,7 +138,6 @@ const updateProduct = asyncHandler(async (req, res) => {
   const existingProduct = await ProductService().getProductById({ id: req.params.id });
   const images = await resolveProductImages(req, existingProduct);
   if (!images.length) {
-    const ApiError = require('../utils/ApiError');
     throw new ApiError(400, 'At least one product image is required.');
   }
   const updatePayload = {
@@ -133,5 +167,7 @@ module.exports = {
   searchProducts,
   createProduct,
   updateProduct,
-  deleteProduct
+  deleteProduct,
+  orderProductImages,
+  resolveProductImages
 };

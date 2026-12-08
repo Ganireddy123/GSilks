@@ -59,7 +59,9 @@ const getAllProducts = async (DATA = {}) => {
     sort = 'newest',
     page = 1,
     limit = 12,
-    activeOnly = true
+    activeOnly = true,
+    inStockOnly = false,
+    ids
   } = filters;
 
   const offset = (Number(page) - 1) * Number(limit);
@@ -68,6 +70,23 @@ const getAllProducts = async (DATA = {}) => {
 
   if (activeOnly) {
     whereClauses.push("p.is_active = 1 AND p.status = 'active'");
+  }
+
+  if (inStockOnly) {
+    whereClauses.push('p.stock_quantity > 0');
+  }
+
+  if (Array.isArray(ids)) {
+    const safeIds = ids
+      .map(Number)
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .slice(0, 6);
+    if (safeIds.length) {
+      whereClauses.push(`p.id IN (${safeIds.map(() => '?').join(', ')})`);
+      params.push(...safeIds);
+    } else {
+      whereClauses.push('1 = 0');
+    }
   }
 
   if (search) {
@@ -87,8 +106,8 @@ const getAllProducts = async (DATA = {}) => {
   }
 
   if (color) {
-    whereClauses.push('p.color = ?');
-    params.push(color);
+    whereClauses.push('LOWER(p.color) LIKE ?');
+    params.push(`%${String(color).toLowerCase()}%`);
   }
 
   if (minPrice !== undefined && minPrice !== null && minPrice !== '') {

@@ -58,7 +58,7 @@ const DefaultRoutes = [
   { path: "/products", element: <ProtectedRoute><ProductListing /></ProtectedRoute> },
   { path: "/products/:id", element: <ProtectedRoute><ProductDetail /></ProtectedRoute> },
   { path: "/product/:id", element: <ProtectedRoute><ProductDetail /></ProtectedRoute> },
-  { path: "/wishlist", element: <ProtectedRoute><Wishlist /></ProtectedRoute> },
+  { path: "/wishlist", element: <Wishlist /> },
   { path: "/cart", element: <ProtectedRoute><Cart /></ProtectedRoute> },
   { path: "/checkout", element: <ProtectedRoute><Checkout /></ProtectedRoute> },
   { path: "/orders", element: <ProtectedRoute><Orders /></ProtectedRoute> },
